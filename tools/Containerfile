@@ -1,0 +1,7 @@
+# Debian 13 (trixie) host for CardputerZero cross builds: same GCC 14 / glibc as the device image.
+FROM docker.io/library/debian:trixie
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      crossbuild-essential-arm64 cmake ninja-build git ca-certificates \
+      dpkg-dev file python3 pkg-config \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /src

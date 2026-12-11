@@ -1,0 +1,329 @@
+/*
+ * SPDX-FileCopyrightText: 2026 M5Stack Technology CO LTD
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+#include "app.h"
+
+#include "application_config.h"
+#include "asset_manager.h"
+#include "base_viewmodel.h"
+#include "gnss/main_screen.h"
+#include "gnss_viewmodel.h"
+#include "logger.h"
+#include "linux_input.h"
+#include "theme.h"
+
+#include <atomic>
+#include <chrono>
+#include <cstdio>
+#include <csignal>
+#include <cstdlib>
+#include <filesystem>
+#include <memory>
+#include <string>
+#include <thread>
+#include <vector>
+
+#if USE_DESKTOP
+#include "desktop_simulator_frame.h"
+#endif
+
+#if !USE_DESKTOP
+#if APP_USE_DRM
+#include "src/drivers/display/drm/lv_linux_drm.h"
+#else
+#include "src/drivers/display/fb/lv_linux_fbdev.h"
+#endif
+#endif
+
+#ifndef APP_FRAMEBUFFER_DEVICE
+#define APP_FRAMEBUFFER_DEVICE "/dev/fb0"
+#endif
+
+#ifndef APP_DRM_DEVICE
+#define APP_DRM_DEVICE "/dev/dri/card0"
+#endif
+
+#ifndef APP_DRM_CONNECTOR_ID
+#define APP_DRM_CONNECTOR_ID -1
+#endif
+
+#ifndef APP_CONFIG_FILE
+#define APP_CONFIG_FILE "gnss-info.conf"
+#endif
+
+namespace app {
+namespace {
+
+void quit_requested_observer(lv_observer_t* observer, lv_subject_t* subject) {
+    auto* running = static_cast<bool*>(lv_observer_get_user_data(observer));
+    if (running && lv_subject_get_int(subject)) {
+        *running = false;
+    }
+}
+
+// User settings live in $XDG_CONFIG_HOME/gnss-info (or ~/.config/gnss-info) on both the
+// device and the desktop; the packaged/default file is only read.
+std::string writable_config_path() {
+    if (const char* xdg_config_home = std::getenv("XDG_CONFIG_HOME")) {
+        const std::filesystem::path root(xdg_config_home);
+        if (!root.empty() && root.is_absolute()) {
+            return (root / "gnss-info" / "gnss-info.conf").string();
+        }
+    }
+    if (const char* home = std::getenv("HOME")) {
+        const std::filesystem::path root(home);
+        if (!root.empty() && root.is_absolute()) {
+            return (root / ".config" / "gnss-info" / "gnss-info.conf").string();
+        }
+    }
+    return APP_CONFIG_FILE;
+}
+
+struct SettingsPersistence {
+    std::string path;
+    ApplicationConfig config;
+
+    void save(const char* reason) {
+        std::string error;
+        if (save_application_config(path, config, error)) {
+            LOG_INFO("saved config: {} ({})", path, reason);
+        } else {
+            LOG_WARN("failed to save config {}: {}", path, error);
+        }
+    }
+};
+
+void persist_dark_mode_observer(lv_observer_t* observer, lv_subject_t* subject) {
+    auto* persistence = static_cast<SettingsPersistence*>(lv_observer_get_user_data(observer));
+    const bool dark_mode = lv_subject_get_int(subject) != 0;
+    if (!persistence || dark_mode == persistence->config.dark_mode) {
+        return;
+    }
+    persistence->config.dark_mode = dark_mode;
+    persistence->save(dark_mode ? "dark_mode=yes" : "dark_mode=no");
+}
+
+void copy_view_settings(const gnssui::ViewSettings& from, ApplicationConfig& to) {
+    to.speed_unit = from.speed_unit;
+    to.coordinates = static_cast<int>(from.coordinate_format);
+    to.sky_prn = from.sky_show_prn;
+    to.start_page = from.start_page;
+    to.auto_satellite_output = from.auto_satellite_output;
+}
+
+// APPLaunch stops apps with SIGTERM (long Esc); exit the loop so destructors run
+// and the GNSS power rail is restored.
+std::atomic<bool> terminate_requested{false};
+
+void handle_terminate(int) {
+    terminate_requested = true;
+}
+
+platform::GnssSourceConfig gnss_source_config() {
+    platform::GnssSourceConfig config;
+    if (const char* device = std::getenv("GNSS_INFO_DEVICE")) {
+        config.device = device;
+    }
+    if (const char* baud = std::getenv("GNSS_INFO_BAUD")) {
+        const int value = std::atoi(baud);
+        switch (value) {
+            case 4800: case 9600: case 19200: case 38400: case 57600:
+            case 115200: case 230400: case 460800: case 921600:
+                config.baud = value;
+                break;
+            default:
+                LOG_WARN("GNSS_INFO_BAUD={} is not a supported rate; using {}", baud, config.baud);
+                break;
+        }
+    }
+    if (const char* replay = std::getenv("GNSS_INFO_REPLAY")) {
+        config.replay_file = replay;
+    }
+#if USE_DESKTOP
+    // Desktop default: replay the sample, unless a device (e.g. a pty) is given.
+    if (config.replay_file.empty() && !std::getenv("GNSS_INFO_DEVICE")) {
+        config.replay_file = GNSS_INFO_SAMPLE_FILE;
+    }
+#endif
+    return config;
+}
+
+#if !USE_DESKTOP
+lv_display_t* init_device_display() {
+#if APP_USE_DRM
+    auto* display = lv_linux_drm_create();
+    if (!display) {
+        return nullptr;
+    }
+
+    if (lv_linux_drm_set_file(display, APP_DRM_DEVICE, APP_DRM_CONNECTOR_ID) != LV_RESULT_OK) {
+        lv_display_delete(display);
+        return nullptr;
+    }
+
+    platform::init_key_input(display);
+    return display;
+#else
+    auto* display = lv_linux_fbdev_create();
+    if (!display) {
+        return nullptr;
+    }
+
+    // CardputerZero udev creates /dev/fb_lcd for the built-in panel; fbN numbering can
+    // shift when HDMI is attached, so prefer the stable name when it exists.
+    std::error_code fb_error;
+    const char* fb_device = std::filesystem::exists("/dev/fb_lcd", fb_error) ? "/dev/fb_lcd"
+                                                                              : APP_FRAMEBUFFER_DEVICE;
+    LOG_INFO("framebuffer: {}", fb_device);
+    if (lv_linux_fbdev_set_file(display, fb_device) != LV_RESULT_OK) {
+        lv_display_delete(display);
+        return nullptr;
+    }
+
+    platform::init_key_input(display);
+    return display;
+#endif
+}
+#endif
+
+} // namespace
+
+int Application::run() {
+    // stdout goes to a pipe (journal) under APPLaunch: flush every line, not at exit.
+    std::setvbuf(stdout, nullptr, _IOLBF, 0);
+    logger::Logger::init();
+    logger::Logger::set_tag("gnss-info");
+
+    lv_init();
+
+    AssetManager assets;
+    for (const auto& root : assets.roots()) {
+        LOG_INFO("asset root: {}", root.string());
+    }
+
+    viewmodel::BaseViewModel view_model;
+    const std::string user_config_path = writable_config_path();
+    // Defaults, then the packaged file, then the user's own choices on top.
+    ApplicationConfig config;
+    std::string config_error;
+    std::vector<std::string> loaded;
+    for (const std::string path : {std::string(APP_CONFIG_FILE), user_config_path}) {
+        std::error_code filesystem_error;
+        if (!loaded.empty() && path == loaded.back()) {
+            continue;
+        }
+        if (!std::filesystem::is_regular_file(path, filesystem_error)) {
+            continue;
+        }
+        if (!load_application_config(path, config, config_error)) {
+            LOG_WARN("config {}: {}; other values kept", path, config_error);
+        }
+        loaded.push_back(path);
+    }
+    view_model.set_dark_mode(config.dark_mode);
+    std::string loaded_text = loaded.empty() ? "defaults only" : loaded.front();
+    for (size_t i = 1; i < loaded.size(); ++i) {
+        loaded_text += " + " + loaded[i];
+    }
+    LOG_INFO("loaded config: {} (dark_mode={}, start_page={}, last_page={})", loaded_text,
+             config.dark_mode ? "yes" : "no", kStartPageNames[config.start_page], config.last_page);
+
+#if USE_DESKTOP
+    DesktopSimulatorFrame simulator_frame(assets);
+    auto* display = simulator_frame.display();
+#else
+    auto* display = init_device_display();
+#endif
+    if (!display) {
+        LOG_ERROR("failed to initialize display");
+        return 1;
+    }
+
+    auto* standard_font = assets.load_standard_font(12, app::StandardFontWeight::Regular);
+    view::apply_lvgl_theme(display,
+                           view_model.is_dark_mode(),
+                           standard_font ? standard_font : LV_FONT_DEFAULT);
+
+#if USE_DESKTOP
+    simulator_frame.bind_dark_mode(view_model.dark_mode_subject());
+#endif
+
+    std::signal(SIGTERM, handle_terminate);
+    std::signal(SIGINT, handle_terminate);
+
+    viewmodel::GnssViewModel gnss(gnss_source_config());
+    gnss.set_auto_satellite_output(config.auto_satellite_output);
+    LOG_INFO("GNSS source: {} (auto_satellite_output={})", gnss.source_status().description,
+             config.auto_satellite_output ? "yes" : "no");
+    gnss.start();
+    gnssui::MainScreen main_screen(assets, view_model, gnss);
+    SettingsPersistence persistence{user_config_path, config};
+    {
+        auto& settings = main_screen.settings();
+        settings.speed_unit = config.speed_unit;
+        settings.coordinate_format = static_cast<model::CoordinateFormat>(config.coordinates);
+        settings.sky_show_prn = config.sky_prn;
+        settings.start_page = config.start_page;
+        settings.auto_satellite_output = config.auto_satellite_output;
+        main_screen.set_config_path(user_config_path);
+        main_screen.set_save_callback([&persistence, &main_screen] {
+            copy_view_settings(main_screen.settings(), persistence.config);
+            persistence.save("settings");
+        });
+        const std::string start = config.start_page == 1 ? "dashboard"
+                                  : config.start_page == 2 ? config.last_page
+                                                           : "overview";
+        if (!start.empty() && !main_screen.set_initial_page(start)) {
+            LOG_WARN("unknown start page '{}', showing overview", start);
+        }
+    }
+    main_screen.start();
+
+    auto* dark_mode_observer = lv_subject_add_observer(view_model.dark_mode_subject(),
+                                                        persist_dark_mode_observer,
+                                                        &persistence);
+
+    bool running = true;
+    auto* quit_observer = lv_subject_add_observer(view_model.quit_requested_subject(),
+                                                  quit_requested_observer,
+                                                  &running);
+
+#if !USE_DESKTOP
+    // Without a delay callback lv_delay_ms() busy-waits, which kept one core at
+    // 100 % on the device (measured 2026-12-11). The fbdev driver sets only the
+    // tick callback; SDL sets both on the desktop.
+    lv_delay_set_cb([](uint32_t ms) { std::this_thread::sleep_for(std::chrono::milliseconds(ms)); });
+#endif
+
+    LOG_INFO("LVGL app started at {}x{}", lv_display_get_horizontal_resolution(display),
+             lv_display_get_vertical_resolution(display));
+    while (running && !terminate_requested
+#if USE_DESKTOP
+           && simulator_frame.process_events()
+#endif
+    ) {
+        lv_timer_handler();
+        lv_delay_ms(5);
+    }
+
+    if (quit_observer) {
+        lv_observer_remove(quit_observer);
+    }
+    if (dark_mode_observer) {
+        lv_observer_remove(dark_mode_observer);
+    }
+
+    // Remember the page for "start_page=last" (only written when it changed).
+    const std::string last_page = main_screen.current_page_name();
+    if (persistence.config.start_page == 2 && last_page != persistence.config.last_page) {
+        persistence.config.last_page = last_page;
+        persistence.save("last_page");
+    }
+
+    return 0;
+}
+
+} // namespace app

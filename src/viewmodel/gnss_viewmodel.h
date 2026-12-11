@@ -1,0 +1,172 @@
+/*
+ * SPDX-License-Identifier: MIT
+ *
+ * Bridges the NMEA line source (worker thread) and the parser to the UI thread.
+ * Views observe revision_subject() and read state() when it changes.
+ */
+
+#pragma once
+
+#include "gnss_source.h"
+#include "nmea_parser.h"
+#include "satellite_output.h"
+#include "trip.h"
+#include "subjects.h"
+
+#include "lvgl.h"
+
+#include <deque>
+#include <limits>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace viewmodel {
+
+enum class DataState {
+    PortError,  // cannot open the port / file
+    NoData,     // open, but nothing received recently
+    Receiving,  // NMEA arriving
+};
+
+// One received line, with how the parser took it (for the NMEA monitor).
+struct RawLine {
+    std::string text;
+    model::NmeaParser::Result result{model::NmeaParser::Result::Ok};
+};
+
+// Per sentence address ("GNRMC", "GPGSV", ...), checksum-valid lines only.
+struct SentenceCounter {
+    std::string address;
+    uint64_t count{0};
+    uint64_t last_ms{0};
+};
+
+// One sample per second for the history graphs.
+struct HistorySample {
+    uint8_t view{0};
+    uint8_t tracked{0};
+    uint8_t used{0};
+    uint8_t fix{0};        // 0 none, 1 estimated, 2 = 2D, 3 = 3D
+    float mean_cn0{0.0f};  // tracked satellites, 0 if none
+    float hdop{0.0f};      // 0 when no fix
+};
+
+class GnssViewModel {
+public:
+    explicit GnssViewModel(platform::GnssSourceConfig config);
+    ~GnssViewModel();
+
+    GnssViewModel(const GnssViewModel&) = delete;
+    GnssViewModel& operator=(const GnssViewModel&) = delete;
+
+    void start();
+
+    lv_subject_t* revision_subject() { return revision_.native(); }
+
+    const model::GnssState& state() const { return parser_.state(); }
+    const platform::GnssSourceStatus& source_status() const { return source_status_; }
+    const std::deque<RawLine>& raw_lines() const { return raw_lines_; }
+    const std::vector<SentenceCounter>& sentence_counters() const { return counters_; }
+    uint64_t start_ms() const { return start_ms_; }
+
+    // Data arrives but no GSV for kSatelliteSentenceTimeoutMs (e.g. another app
+    // set the receiver to output only RMC/GGA): satellite pages have nothing to show.
+    bool satellite_sentences_missing() const;
+    // Addresses received within the last few seconds, e.g. "GNRMC, GNGGA".
+    std::string recent_sentence_types() const;
+    static constexpr uint64_t kSatelliteSentenceTimeoutMs = 5000;
+
+    // When GSV is missing, ask a CASIC receiver to output GSA/GSV again
+    // ($PCAS03, not saved to its flash). Config: [gnss] auto_satellite_output.
+    void set_auto_satellite_output(bool enabled) { auto_satellite_output_ = enabled; }
+    bool auto_satellite_output() const { return auto_satellite_output_; }
+    model::SatelliteOutputPolicy::State satellite_output_state() const { return sat_policy_.state(); }
+    int satellite_requests_sent() const { return sat_policy_.total_sent(); }
+
+    // Short user-facing notices (toast); the serial changes with each new one.
+    uint32_t notice_serial() const { return notice_serial_; }
+    const std::string& notice_text() const { return notice_text_; }
+    bool notice_is_problem() const { return notice_problem_; }
+
+    // Pause the NMEA monitor history (parsing continues).
+    void set_raw_paused(bool paused) { raw_paused_ = paused; }
+    bool raw_paused() const { return raw_paused_; }
+    DataState data_state() const;
+    uint64_t now_ms() const;
+
+    // Sentences per second over the last few seconds.
+    double sentence_rate() const { return sentence_rate_; }
+    double fix_rate() const { return fix_rate_; }
+
+    const std::deque<HistorySample>& history() const { return history_; }
+    uint64_t history_samples_taken() const { return history_taken_; }  // grows past the window
+    static constexpr size_t kHistorySeconds = 15 * 60;
+
+    const model::TripTracker& trip() const { return trip_; }
+    void reset_trip() { trip_.reset(); }
+
+    // System clock minus GNSS time of the epoch, from the RMC that starts each
+    // epoch: includes the receiver's output delay and serial transfer, so the
+    // minimum over recent epochs is the best estimate. NaN when unknown or replay.
+    double clock_offset_s() const { return clock_offset_min_s_; }
+    double clock_offset_last_s() const { return clock_offset_last_s_; }
+    bool is_replay() const { return !source_->config().replay_file.empty(); }
+
+    static constexpr size_t kRawLineHistory = 120;
+    static constexpr uint64_t kNoDataTimeoutMs = 3000;
+
+private:
+    static void poll_timer_cb(lv_timer_t* timer);
+    void poll();
+    void count_sentence(const std::string& line, uint64_t now);
+    void log_events(uint64_t now);
+    void sample_history(uint64_t now);
+    void manage_satellite_output(uint64_t now);
+    bool gsv_received_since(uint64_t since) const;
+    void notify(std::string text, bool problem);
+    void log_memory() const;
+    void note_clock(const std::string& line, int64_t realtime_us);
+    void log_summary(const char* what, uint64_t now);
+
+    std::unique_ptr<platform::GnssSource> source_;
+    model::NmeaParser parser_;
+    platform::GnssSourceStatus source_status_;
+    std::deque<RawLine> raw_lines_;
+    std::vector<SentenceCounter> counters_;
+    bool raw_paused_{false};
+    uint64_t start_ms_{0};
+    // Journal events: state transitions and a periodic summary.
+    DataState logged_data_state_{DataState::NoData};
+    bool logged_first_data_{false};
+    bool logged_first_fix_{false};
+    bool logged_has_fix_{false};
+    bool logged_no_gsv_{false};
+    bool auto_satellite_output_{true};
+    model::SatelliteOutputPolicy sat_policy_;
+    uint32_t notice_serial_{0};
+    std::string notice_text_;
+    bool notice_problem_{false};
+    uint64_t last_fix_log_ms_{0};
+    uint64_t last_summary_ms_{0};
+    uint64_t summary_sentences_{0};
+    std::vector<platform::ReceivedLine> scratch_;
+    std::deque<HistorySample> history_;
+    uint64_t last_sample_ms_{0};
+    uint64_t history_taken_{0};
+    model::TripTracker trip_;
+    uint64_t trip_fixes_seen_{0};
+    std::deque<double> clock_offsets_;
+    double clock_offset_min_s_{std::numeric_limits<double>::quiet_NaN()};
+    double clock_offset_last_s_{std::numeric_limits<double>::quiet_NaN()};
+    reactive::IntSubject revision_{0};
+    lv_timer_t* timer_{nullptr};
+    uint64_t last_publish_ms_{0};
+    uint64_t rate_window_start_ms_{0};
+    uint64_t rate_window_sentences_{0};
+    uint64_t rate_window_fixes_{0};
+    double sentence_rate_{0.0};
+    double fix_rate_{0.0};
+};
+
+}  // namespace viewmodel
