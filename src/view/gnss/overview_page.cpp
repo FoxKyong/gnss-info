@@ -83,10 +83,12 @@ void OverviewPage::update(UiContext& ui) {
     }
 
     set_text(left_[3].value, model::format_number(s.speed_kmh, 1, " km/h"));
+    // Smoothed, and only while moving: standing still has no direction.
     std::string course = model::kUnknown;
-    if (!std::isnan(s.course_deg)) {
+    if (fresh_position && ui.gnss.course_valid()) {
+        const double deg = ui.gnss.course_deg();
         char text[24];
-        std::snprintf(text, sizeof(text), "%.0f° %s", s.course_deg, model::cardinal_16(s.course_deg));
+        std::snprintf(text, sizeof(text), "%.0f° %s", deg, model::cardinal_16(deg));
         course = text;
     }
     set_text(left_[4].value, course);

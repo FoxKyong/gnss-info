@@ -4,6 +4,8 @@
 
 #include "gnss/sky_plot.h"
 
+#include "gnss_viewmodel.h"
+
 #include "gnss/canvas_draw.h"
 
 #include <algorithm>
@@ -103,9 +105,8 @@ void SkyPlot::update(const UiContext& ui, const model::GnssState& state) {
     }
 
     // Course over ground when moving.
-    if (options_.show_course && state.has_fix() && !std::isnan(state.course_deg) &&
-        !std::isnan(state.speed_kmh) && state.speed_kmh > 1.0) {
-        const double a = state.course_deg * kDegToRad;
+    if (options_.show_course && state.has_fix() && ui.gnss.course_valid()) {
+        const double a = ui.gnss.course_deg() * kDegToRad;
         const int tx = cx + static_cast<int>(std::lround(std::sin(a) * radius));
         const int ty = cy - static_cast<int>(std::lround(std::cos(a) * radius));
         draw::line(&layer, cx, cy, tx, ty, c.accent, 2, LV_OPA_70);

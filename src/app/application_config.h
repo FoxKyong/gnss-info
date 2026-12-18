@@ -24,6 +24,8 @@ struct ApplicationConfig {
     // [gnss] auto_satellite_output: re-enable GSV/GSA on CASIC receivers when
     // another app left them off (sent without saving to the receiver).
     bool auto_satellite_output = true;
+    // [gnss] record_nmea: save the received sentences next to each GPX track.
+    bool record_nmea = false;
 };
 
 inline constexpr const char* kStartPageNames[] = {"overview", "dashboard", "last"};

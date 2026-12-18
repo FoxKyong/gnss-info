@@ -23,6 +23,7 @@ public:
 private:
     lv_obj_t* bar_{nullptr};
     lv_obj_t* page_label_{nullptr};
+    lv_obj_t* rec_{nullptr};  // red dot while a GPX track is recorded
     lv_obj_t* badge_{nullptr};
     lv_obj_t* badge_label_{nullptr};
     lv_obj_t* sats_label_{nullptr};

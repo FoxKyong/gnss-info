@@ -7,8 +7,12 @@
 #include "casic.h"
 #include "gnss_geo.h"
 #include "logger.h"
+#include "process_scan.h"
 
 #include <algorithm>
+#include <cstdlib>
+#include <ctime>
+#include <filesystem>
 #include <cmath>
 #include <cstdio>
 #include <unistd.h>
@@ -23,6 +27,7 @@ constexpr uint64_t kIdlePublishMs = 1000;  // refresh ages/clock even without da
 constexpr uint64_t kRateWindowMs = 3000;
 constexpr uint64_t kSummaryPeriodMs = 60000;   // periodic journal summary
 constexpr uint64_t kFixLogMinGapMs = 30000;     // rate limit for fix lost/regained lines
+constexpr uint64_t kRadioCheckPeriodMs = 5000;  // look for meshtasticd
 
 const char* data_state_name(DataState state) {
     switch (state) {
@@ -45,6 +50,7 @@ GnssViewModel::GnssViewModel(platform::GnssSourceConfig config)
 }
 
 GnssViewModel::~GnssViewModel() {
+    stop_track();
     if (start_ms_ != 0) {
         log_summary("at exit", now_ms());
     }
@@ -52,15 +58,49 @@ GnssViewModel::~GnssViewModel() {
         lv_timer_delete(timer_);
         timer_ = nullptr;
     }
+    const bool switched_off = source_->status().power_switched_on;
     source_->stop();
+    if (switched_off) {
+        LOG_INFO("GNSS: Cap 5 V switched off again; the next start is cold unless the Cap gets power meanwhile");
+    }
 }
 
 void GnssViewModel::start() {
     source_->start();
+    source_status_ = source_->status();
+    log_power_state();
     start_ms_ = platform::monotonic_ms();
     rate_window_start_ms_ = start_ms_;
     last_summary_ms_ = start_ms_;
     timer_ = lv_timer_create(poll_timer_cb, kPollPeriodMs, this);
+}
+
+void GnssViewModel::log_power_state() const {
+    using platform::PowerState;
+    const auto& path = source_->config().power_path;
+    switch (source_status_.power_state) {
+        case PowerState::NotControlled:
+            return;
+        case PowerState::AlreadyOn:
+            LOG_INFO("GNSS: Cap 5 V was already on; the receiver may still have satellite data (warm or hot start)");
+            return;
+        case PowerState::SwitchedOn:
+            LOG_INFO("GNSS: Cap 5 V was off, switched it on: cold start, the receiver has no satellite data "
+                     "(first fix takes about a minute outdoors)");
+            return;
+        case PowerState::SwitchFailed:
+            LOG_WARN("GNSS: Cap 5 V is off and could not be switched on ({}); no data unless something else powers it",
+                     path);
+            return;
+    }
+}
+
+const char* GnssViewModel::start_kind() const {
+    switch (source_status_.power_state) {
+        case platform::PowerState::SwitchedOn: return " (cold start)";
+        case platform::PowerState::AlreadyOn: return " (Cap was already powered)";
+        default: return "";
+    }
 }
 
 uint64_t GnssViewModel::now_ms() const {
@@ -94,6 +134,9 @@ void GnssViewModel::poll() {
     const uint64_t fixes_before = parser_.state().stats.fixes;
     for (auto& received : scratch_) {
         auto& line = received.text;
+        if (nmea_log_.is_open()) {
+            nmea_log_.add_line(line);  // as received, also lines the parser rejects
+        }
         const auto result = parser_.feed(line, now);
         if (result == model::NmeaParser::Result::Ok || result == model::NmeaParser::Result::Unsupported) {
             count_sentence(line, now);
@@ -123,7 +166,20 @@ void GnssViewModel::poll() {
     if (parser_.state().stats.fixes != trip_fixes_seen_) {
         trip_fixes_seen_ = parser_.state().stats.fixes;
         trip_.update(parser_.state(), now);
+        course_.update(parser_.state(), now);
+        record_track(now);
     }
+    if (gpx_.is_open() && now - last_track_flush_ms_ >= kTrackFlushMs) {
+        last_track_flush_ms_ = now;
+        std::string error;
+        if (!gpx_.flush(error)) {
+            fail_track(gpx_.path(), error);
+        }
+        else if (!nmea_log_.flush(error)) {
+            fail_track(nmea_log_.path(), error);
+        }
+    }
+    check_meshtastic_radio(now);
     log_events(now);
     manage_satellite_output(now);
     sample_history(now);
@@ -154,6 +210,156 @@ void GnssViewModel::count_sentence(const std::string& line, uint64_t now) {
     if (counters_.size() < 48) {
         counters_.push_back(SentenceCounter{std::string(address), 1, now});
     }
+}
+
+void GnssViewModel::check_meshtastic_radio(uint64_t now) {
+    if (is_replay() || (last_radio_check_ms_ != 0 && now - last_radio_check_ms_ < kRadioCheckPeriodMs)) {
+        return;
+    }
+    last_radio_check_ms_ = now;
+    const int pid = platform::find_process(kMeshtasticRadioProcess);
+    if ((pid != 0) == (radio_pid_ != 0)) {
+        radio_pid_ = pid;
+        return;
+    }
+    radio_pid_ = pid;
+    if (pid != 0) {
+        LOG_WARN("GNSS: Meshtastic radio {} (pid {}) is running; it reads the same port ({}) and may switch "
+                 "the receiver's satellite sentences off",
+                 kMeshtasticRadioProcess, pid, source_->config().device);
+        notify("Meshtastic radio is running", true);
+    }
+    else {
+        LOG_INFO("GNSS: Meshtastic radio {} stopped", kMeshtasticRadioProcess);
+        notify("Meshtastic radio stopped", false);
+    }
+}
+
+std::string GnssViewModel::track_directory() {
+    std::string base;
+    if (const char* data = std::getenv("XDG_DATA_HOME"); data && *data == '/') {
+        base = data;
+    }
+    else if (const char* home = std::getenv("HOME"); home && *home) {
+        base = std::string(home) + "/.local/share";
+    }
+    else {
+        return {};
+    }
+    return base + "/gnss-info/tracks";
+}
+
+std::string GnssViewModel::track_file_name() const {
+    return std::filesystem::path(gpx_.path()).filename().string();
+}
+
+bool GnssViewModel::start_track() {
+    if (gpx_.is_open()) {
+        return true;
+    }
+    namespace fs = std::filesystem;
+    const std::string dir = track_directory();
+    std::error_code ec;
+    if (dir.empty() || (fs::create_directories(dir, ec), ec)) {
+        LOG_ERROR("GNSS: cannot create track directory {}: {}", dir, ec ? ec.message() : "no HOME");
+        notify("Cannot create track folder", true);
+        return false;
+    }
+    // Tracks are positions: only the user may read them.
+    fs::permissions(fs::path(dir).parent_path(), fs::perms::owner_all, fs::perm_options::replace, ec);
+    fs::permissions(dir, fs::perms::owner_all, fs::perm_options::replace, ec);
+
+    const std::time_t now = std::time(nullptr);
+    std::tm utc{};
+    gmtime_r(&now, &utc);
+    char stamp[32];
+    std::strftime(stamp, sizeof(stamp), "%Y-%m-%d_%H%M%S", &utc);
+    char name[64];
+    std::strftime(name, sizeof(name), "GNSS Info %Y-%m-%d %H:%M:%S UTC", &utc);
+    std::string error;
+    for (int n = 1; n <= 9; ++n) {
+        const std::string stem = dir + "/" + stamp + (n == 1 ? "" : "-" + std::to_string(n));
+        const std::string file = stem + ".gpx";
+        const std::string nmea_file = stem + ".nmea";
+        if (fs::exists(file, ec) || fs::exists(nmea_file, ec)) {
+            continue;  // two recordings within one second
+        }
+        if (gpx_.open(file, name, error)) {
+            track_policy_.reset();
+            last_track_flush_ms_ = now_ms();
+            LOG_INFO("GNSS: track recording started: {}", file);
+            notify("REC " + track_file_name(), false);
+            if (record_nmea_) {
+                if (nmea_log_.open(nmea_file, error)) {
+                    LOG_INFO("GNSS: raw NMEA recording started: {}", nmea_file);
+                }
+                else {
+                    // The track itself is fine: keep recording it.
+                    LOG_ERROR("GNSS: cannot start raw NMEA recording: {}", error);
+                    notify("Cannot create NMEA file", true);
+                }
+            }
+            return true;
+        }
+        break;
+    }
+    if (error.empty()) {
+        error = "too many recordings in one second";
+    }
+    LOG_ERROR("GNSS: cannot start track recording: {}", error);
+    notify("Cannot create track file", true);
+    return false;
+}
+
+void GnssViewModel::stop_track() {
+    if (!gpx_.is_open()) {
+        return;
+    }
+    const std::string path = gpx_.path();
+    std::string error;
+    if (nmea_log_.is_open()) {
+        const std::string nmea_path = nmea_log_.path();
+        if (nmea_log_.close(error)) {
+            LOG_INFO("GNSS: raw NMEA recording stopped: {} lines, {:.1f} kB: {}", nmea_log_.lines(),
+                     static_cast<double>(nmea_log_.bytes()) / 1024.0, nmea_path);
+        }
+        else {
+            LOG_ERROR("GNSS: raw NMEA {} not completely written: {}", nmea_path, error);
+        }
+        error.clear();
+    }
+    if (!gpx_.close(error)) {
+        LOG_ERROR("GNSS: track {} not completely written: {}", path, error);
+        notify("Track not completely saved", true);
+        return;
+    }
+    LOG_INFO("GNSS: track recording stopped: {} points, {} segments, {:.1f} kB: {}", gpx_.points(),
+             gpx_.segments(), static_cast<double>(gpx_.bytes()) / 1024.0, path);
+    notify("Track saved, " + std::to_string(gpx_.points()) + " points", false);
+}
+
+void GnssViewModel::record_track(uint64_t now) {
+    if (!gpx_.is_open()) {
+        return;
+    }
+    using Action = model::TrackPolicy::Action;
+    const auto action = track_policy_.step(parser_.state(), now);
+    if (action == Action::Skip) {
+        return;
+    }
+    if (action == Action::NewSegmentPoint) {
+        gpx_.new_segment();
+    }
+    gpx_.add_point(model::gpx_track_point(parser_.state()));
+}
+
+void GnssViewModel::fail_track(std::string path, const std::string& error) {
+    // Usually a full or failing card: stop both files.
+    std::string ignored;
+    gpx_.close(ignored);
+    nmea_log_.close(ignored);
+    LOG_ERROR("GNSS: track recording stopped, cannot write {}: {}", path, error);
+    notify("Track write failed, stopped", true);
 }
 
 void GnssViewModel::notify(std::string text, bool problem) {
@@ -310,8 +516,9 @@ void GnssViewModel::log_events(uint64_t now) {
         logged_first_data_ = true;
     }
     if (!logged_first_fix_ && st.first_fix_ms != 0) {
-        LOG_INFO("GNSS: first fix {} after {:.1f} s, used {}/{}", s.fix_label(),
-                 seconds_between(start_ms_, st.first_fix_ms), s.satellites_used(), s.satellites_in_view());
+        LOG_INFO("GNSS: first fix {} after {:.1f} s{}, used {}/{}", s.fix_label(),
+                 seconds_between(start_ms_, st.first_fix_ms), start_kind(), s.satellites_used(),
+                 s.satellites_in_view());
         logged_first_fix_ = true;
         logged_has_fix_ = true;
         last_fix_log_ms_ = now;

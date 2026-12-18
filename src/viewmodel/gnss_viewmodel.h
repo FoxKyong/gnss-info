@@ -7,9 +7,11 @@
 
 #pragma once
 
+#include "course_filter.h"
 #include "gnss_source.h"
 #include "nmea_parser.h"
 #include "satellite_output.h"
+#include "track.h"
 #include "trip.h"
 #include "subjects.h"
 
@@ -84,6 +86,11 @@ public:
     model::SatelliteOutputPolicy::State satellite_output_state() const { return sat_policy_.state(); }
     int satellite_requests_sent() const { return sat_policy_.total_sent(); }
 
+    // MeshZero's radio process (meshtasticd) also reads the receiver's port and
+    // sets the receiver to RMC and GGA only when it starts. Checked every few seconds.
+    bool meshtastic_radio_running() const { return radio_pid_ != 0; }
+    static constexpr const char* kMeshtasticRadioProcess = "meshtasticd";
+
     // Short user-facing notices (toast); the serial changes with each new one.
     uint32_t notice_serial() const { return notice_serial_; }
     const std::string& notice_text() const { return notice_text_; }
@@ -103,8 +110,29 @@ public:
     uint64_t history_samples_taken() const { return history_taken_; }  // grows past the window
     static constexpr size_t kHistorySeconds = 15 * 60;
 
+    // Smoothed course over ground, only while moving (see CourseFilter);
+    // NaN otherwise. Use this for display, not state().course_deg.
+    double course_deg() const { return course_.course_deg(); }
+    bool course_valid() const { return course_.valid(); }
+
     const model::TripTracker& trip() const { return trip_; }
     void reset_trip() { trip_.reset(); }
+
+    // GPX track recording into track_directory(); one file per recording,
+    // flushed every kTrackFlushMs and closed on stop or exit.
+    bool start_track();  // false when the file cannot be created (notice shown)
+    void stop_track();
+    bool track_recording() const { return gpx_.is_open(); }
+    uint64_t track_points() const { return gpx_.points(); }
+    // Also keep every received line in a .nmea file next to the GPX (same
+    // name), for replaying the recording. Applies from the next start_track().
+    // Config: [gnss] record_nmea.
+    void set_record_nmea(bool enabled) { record_nmea_ = enabled; }
+    bool record_nmea() const { return record_nmea_; }
+    bool nmea_recording() const { return nmea_log_.is_open(); }
+    std::string track_file_name() const;
+    static std::string track_directory();  // $XDG_DATA_HOME/gnss-info/tracks
+    static constexpr uint64_t kTrackFlushMs = 10000;
 
     // System clock minus GNSS time of the epoch, from the RMC that starts each
     // epoch: includes the receiver's output delay and serial transfer, so the
@@ -128,6 +156,11 @@ private:
     void log_memory() const;
     void note_clock(const std::string& line, int64_t realtime_us);
     void log_summary(const char* what, uint64_t now);
+    void log_power_state() const;
+    void check_meshtastic_radio(uint64_t now);
+    void record_track(uint64_t now);
+    void fail_track(std::string path, const std::string& error);
+    const char* start_kind() const;
 
     std::unique_ptr<platform::GnssSource> source_;
     model::NmeaParser parser_;
@@ -147,6 +180,8 @@ private:
     uint32_t notice_serial_{0};
     std::string notice_text_;
     bool notice_problem_{false};
+    int radio_pid_{0};
+    uint64_t last_radio_check_ms_{0};
     uint64_t last_fix_log_ms_{0};
     uint64_t last_summary_ms_{0};
     uint64_t summary_sentences_{0};
@@ -156,6 +191,12 @@ private:
     uint64_t history_taken_{0};
     model::TripTracker trip_;
     uint64_t trip_fixes_seen_{0};
+    model::CourseFilter course_;
+    model::GpxFile gpx_;
+    model::NmeaLogFile nmea_log_;
+    bool record_nmea_{false};
+    model::TrackPolicy track_policy_;
+    uint64_t last_track_flush_ms_{0};
     std::deque<double> clock_offsets_;
     double clock_offset_min_s_{std::numeric_limits<double>::quiet_NaN()};
     double clock_offset_last_s_{std::numeric_limits<double>::quiet_NaN()};

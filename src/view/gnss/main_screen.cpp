@@ -249,6 +249,9 @@ void MainScreen::refresh_banner() {
                                                             : "Auto enable is off (config).";
                     break;
             }
+            if (ui_.gnss.meshtastic_radio_running()) {
+                last = "MeshZero radio (meshtasticd) runs.";  // the likely cause, more useful than the request state
+            }
             set_text(banner_detail_, "Receiver sends no GSV, only:\n" + ui_.gnss.recent_sentence_types() + "\n" +
                                          last + "\nPosition and fix still work.");
             lv_obj_remove_flag(banner_, LV_OBJ_FLAG_HIDDEN);
@@ -276,7 +279,8 @@ void MainScreen::refresh_banner() {
                           source.description.c_str(), silent, static_cast<unsigned long long>(source.bytes));
         }
         detail = line;
-        detail += "\nCap LoRa-1262 attached? Another app using the port?";
+        detail += ui_.gnss.meshtastic_radio_running() ? "\nMeshZero radio (meshtasticd) uses the port."
+                                                      : "\nCap LoRa-1262 attached? Another app using the port?";
     }
     set_text(banner_detail_, detail);
     lv_obj_remove_flag(banner_, LV_OBJ_FLAG_HIDDEN);

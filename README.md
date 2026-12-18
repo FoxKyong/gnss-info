@@ -1,6 +1,6 @@
 # GNSS Info
 
-Status of the GNSS receiver on the M5Stack CardputerZero with the Cap LoRa-1262: position, satellites, signal strength, fix quality, time, trip and raw NMEA, on twelve pages.
+Status of the GNSS receiver on the M5Stack CardputerZero with the Cap LoRa-1262: position, satellites, signal strength, fix quality, time, trip and raw NMEA, on twelve pages. Records GPX tracks.
 
 **Shows what the receiver reports. Writes to it only to turn its satellite sentences back on, and never saves anything in it.**
 
@@ -41,7 +41,7 @@ Keys `4` and `5` switch pages; `6` and `7` do what the key bar above them says.
 | **Fix** | fix type, quality, mode, status, satellites, time to first fix, fix age, DGPS, PDOP/HDOP/VDOP with a rating, altitudes and geoid separation, accuracy from GST | | |
 | **Coords** | the position as DEG, DMS, DDM, UTM, MGRS, Maidenhead locator, Plus Code and geohash | | |
 | **Time** | UTC and local time, day of year, ISO week, GPS week and time of week, Unix time, GPS−UTC, offset of the system clock | | |
-| **Trip** | distance, moving and elapsed time, average and maximum speed, ascent and descent, altitude range, distance and bearing to start | reset (press twice) | |
+| **Trip** | distance, moving and elapsed time, average and maximum speed, ascent and descent, altitude range, distance and bearing to start, GPX track state | reset (press twice) | record a GPX track, or stop |
 | **History** | the last 15 minutes as a graph: satellites, C/N0 or HDOP, with a fix strip | value | 2, 5 or 15 min |
 | **NMEA** | raw sentences, coloured by talker, with counters and errors | pause | all, wrapped, without satellite sentences, statistics |
 | **Settings** | theme, start page, units, coordinate format, PRN labels, satellite output; version, port and config file | next row | change |
@@ -51,13 +51,15 @@ Keys `4` and `5` switch pages; `6` and `7` do what the key bar above them says.
   <img src="docs/images/fix.png" width="320" alt="Fix page">
   <img src="docs/images/coords.png" width="320" alt="Coordinates in eight formats">
   <img src="docs/images/time.png" width="320" alt="Time page">
-  <img src="docs/images/trip.png" width="320" alt="Trip page">
+  <img src="docs/images/trip.png" width="320" alt="Trip page recording a GPX track">
   <img src="docs/images/history.png" width="320" alt="History graph of satellites over five minutes">
   <img src="docs/images/nmea.png" width="320" alt="Raw NMEA sentences">
   <img src="docs/images/settings.png" width="320" alt="Settings page">
 </p>
 
-The status bar shows the fix, satellites used/visible, the battery and the time on every page. The light theme (`8`) looks like this:
+The course on Overview, Dashboard and the sky plots is averaged over the last seconds (up to 5 s when walking, 1 s from 25 km/h) and shown only while moving: from 2.5 km/h, hidden again below 1.5 km/h. The receiver's own course jumps by several degrees every second at walking speed.
+
+The status bar shows the fix, satellites used/visible, the battery and the time on every page, and a red dot while a track is recorded. The light theme (`8`) looks like this:
 
 <p>
   <img src="docs/images/dashboard-light.png" width="320" alt="Dashboard in the light theme">
@@ -68,7 +70,7 @@ The status bar shows the fix, satellites used/visible, the battery and the time 
 
 - **The receiver.** Only when data arrives but no satellite sentences (GSV) for 5 seconds. Some apps switch the receiver to position sentences only; the Sky, Signal and Systems pages would then stay empty. Seen with MeshZero 0.3.0: its Meshtastic radio sets the receiver to RMC and GGA when it starts, and the receiver keeps that after MeshZero closes, because the Cap stays powered. GNSS Info sends `$PCAS03,,,1,1,,,,,,,,,,,,,,*02`, which turns GSA and GSV on and leaves every other sentence as it was. It is not saved in the receiver (no `$PCAS00`), so it lasts until the receiver loses power. Two attempts, at most six per run, so it never keeps fighting another app. Every step is shown and logged. `auto_satellite_output=no` turns it off; then the app never writes to the port.
 - **Power for the Cap.** The app switches the Cap's 5 V supply (`ext_5v_out`) on if it is off, and off again on exit only if it switched it on.
-- **Its own settings**, in `~/.config/gnss-info/gnss-info.conf`, and only when you change one. Nothing else is written. Screenshots (`fn` + `J`) go to `~/Pictures/Screenshots/`.
+- **Its own settings**, in `~/.config/gnss-info/gnss-info.conf`, and only when you change one. Screenshots (`fn` + `J`) go to `~/Pictures/Screenshots/`, GPX tracks (and the raw NMEA, if enabled) to `~/.local/share/gnss-info/tracks/`. Nothing else is written.
 
 Your position stays on the device. The app has no network code.
 
@@ -106,8 +108,23 @@ GNSS Info then appears in APPLaunch. It runs as the normal user (`pi`), who need
 | **CANNOT OPEN GNSS PORT** | `/dev/ttyS0` cannot be opened; the message says why |
 | **NO SATELLITE DATA** | position works but the receiver sends no GSV. GNSS Info asks it to send them again (see above) and shows how that went |
 | `SAT 26/?` in the status bar | the same: satellites used are known, visible ones are not |
+| **Meshtastic radio is running** | MeshZero's radio (`meshtasticd`) runs, for example with its background mode on or a phone connected. It reads the same port and switches the receiver to position sentences only when it starts. GNSS Info checks for it every 5 seconds and names it in the messages above |
 
 A first fix after a long time off takes a few minutes under open sky; indoors it may not come at all. The Fix page shows the time to first fix, or how long it has been trying.
+
+### Recording a track
+
+On the Trip page, `7` starts a GPX track and `7` again stops it; closing the app stops it too. While it records, the status bar shows a red dot on every page and the Trip page counts the points.
+
+- A point every second while moving faster than 2 km/h, one every 30 seconds while standing. Only fixes with HDOP up to 10, as for Trip.
+- A gap of more than 5 seconds without a fix starts a new segment, so map apps do not draw a straight line across it.
+- Each point has the position, altitude (not for 2D fixes), GNSS time in UTC, fix type, satellites used and HDOP, VDOP and PDOP. The files are GPX 1.1 and open in OsmAnd, Mapy.com, GPXSee, Garmin BaseCamp and the like.
+- Files go to `~/.local/share/gnss-info/tracks/`, one per recording, named after the start time in UTC (`2026-12-18_093015.gpx`). Only your user can read them. Copy them with `scp`.
+- Points are written to the card every 10 seconds, and the file is complete GPX after each write: if the battery runs out, you lose at most the last 10 seconds.
+
+An hour of walking is about 3,600 points, roughly 650 kB.
+
+**Raw NMEA next to the track.** Settings > Track files > `GPX + NMEA` also saves every line the receiver sends, unchanged, into a `.nmea` file with the same name (`2026-12-18_093015.nmea`). It applies from the next recording and is written together with the GPX every 10 seconds. The AT6668 sends about 1 kB per second, so an hour is about 3.7 MB, roughly six times the GPX. The file plays back in the simulator (`GNSS_INFO_REPLAY=2026-12-18_093015.nmea`), and the desktop build's `gnss-info_course_replay FILE.nmea` compares the receiver's course with the smoothed one (`--csv` for one line per second; it never prints the position). Like the GPX, the file holds your positions: only your user can read it.
 
 ### Settings
 
@@ -128,6 +145,7 @@ sky_prn=no
 
 [gnss]
 auto_satellite_output=yes
+record_nmea=no
 ```
 
 Comments go on their own lines.
@@ -136,7 +154,7 @@ Comments go on their own lines.
 
 ### Log
 
-The app writes to the journal through APPLaunch: the first sentence and first fix with their times, fix lost and regained, no data and data back, satellite sentences missing and the requests sent, and a summary every minute and on exit. Never the position.
+The app writes to the journal through APPLaunch: whether the Cap was already powered or the receiver starts cold, the first sentence and first fix with their times, a Meshtastic radio starting or stopping, fix lost and regained, no data and data back, satellite sentences missing and the requests sent, and a summary every minute and on exit. Never the position.
 
 ```sh
 journalctl --user -u APPLaunch.service | grep gnss-info
@@ -145,7 +163,7 @@ journalctl --user -u APPLaunch.service | grep gnss-info
 ## Limitations
 
 - The port and baud rate are fixed (`/dev/ttyS0`, 115200).
-- No map, no track recording; Trip keeps its numbers only while the app runs.
+- No map. Trip keeps its numbers only while the app runs; tracks are saved as GPX files but cannot be viewed or deleted in the app.
 - Only NMEA. Binary protocols (UBX, CASIC binary) are not read.
 - The satellite output request is for CASIC receivers. Others ignore it, and GNSS Info stops after two attempts.
 - Altitude and distance are metric only.
@@ -172,6 +190,7 @@ It replays `testdata/sample.nmea`. Environment variables choose another source:
 | `GNSS_INFO_REPLAY=file.nmea` | replay a recording, one epoch per second |
 | `GNSS_INFO_DEVICE=/dev/ttyUSB0` | read a serial port |
 | `GNSS_INFO_BAUD=9600` | baud rate for the port |
+| `GNSS_INFO_POWER_PATH=file` | file that stands in for the Cap's 5 V switch (`0` or `1`); empty turns power control off |
 
 The tests run with `ctest --test-dir build/linux-x86-64 -C Debug`.
 
@@ -194,6 +213,7 @@ The package lands in `dist/`. The first configure downloads the CardputerZero sy
 | `tools/fake_casic_receiver.py` | a receiver on a pseudo terminal that sends only RMC and GGA until it gets `$PCAS03`, to test the satellite output request with `GNSS_INFO_DEVICE` |
 | `tools/make_sample_nmea.py` | generates the synthetic `testdata/sample.nmea` |
 | `tools/key_codes.py` | prints the key codes of the device keyboard, to map more keys |
+| `tools/course_replay.cpp` | `gnss-info_course_replay` in the desktop build: the receiver's course and the smoothed one in a recorded `.nmea` file, to tune the smoothing |
 | `tools/make_icon.sh` | renders the launcher and store icons from `assets/images/gnss-info.svg` (needs `rsvg-convert` and ImageMagick 7) |
 
 ## License

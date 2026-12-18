@@ -30,7 +30,7 @@ std::string metres_text(double m) {
 
 void TripPage::build(lv_obj_t* parent, UiContext& ui) {
     static constexpr const char* kLeft[kRows] = {"Distance", "Speed", "Avg moving", "Max speed",
-                                                 "Moving", "Elapsed", "Fixes used", "Skipped"};
+                                                 "Moving", "Elapsed", "Used/skip", "Track"};
     static constexpr const char* kRight[kRows] = {"Ascent", "Descent", "Alt min", "Alt max",
                                                   "To start", "Bearing", "Max away", "Avg total"};
     for (size_t i = 0; i < kRows; ++i) {
@@ -65,9 +65,17 @@ void TripPage::update(UiContext& ui) {
     set_text(left_[3].value, st.started ? speed_text(st.max_speed_kmh) : std::string(model::kUnknown));
     set_text(left_[4].value, model::format_duration_ms(st.moving_ms));
     set_text(left_[5].value, st.started ? model::format_duration_ms(now - st.start_ms) : std::string(model::kUnknown));
-    set_text(left_[6].value, std::to_string(st.epochs));
-    set_text(left_[7].value, std::to_string(st.rejected));
-    set_text_color(left_[7].value, c.text_dim);
+    set_text(left_[6].value, std::to_string(st.epochs) + "/" + std::to_string(st.rejected));
+
+    recording_ = ui.gnss.track_recording();
+    if (recording_) {
+        set_text(left_[7].value, "REC " + std::to_string(ui.gnss.track_points()));
+        set_text_color(left_[7].value, c.bad);
+    }
+    else {
+        set_text(left_[7].value, "off");
+        set_text_color(left_[7].value, c.text_dim);
+    }
 
     set_text(right_[0].value, metres_text(st.started ? st.ascent_m : model::kNaN));
     set_text(right_[1].value, metres_text(st.started ? st.descent_m : model::kNaN));
@@ -99,6 +107,16 @@ void TripPage::update(UiContext& ui) {
 }
 
 bool TripPage::on_key(uint32_t key, UiContext& ui) {
+    if (key == '7') {
+        if (ui.gnss.track_recording()) {
+            ui.gnss.stop_track();
+        }
+        else {
+            ui.gnss.start_track();
+        }
+        update(ui);
+        return true;
+    }
     if (key != '6') {
         return false;
     }

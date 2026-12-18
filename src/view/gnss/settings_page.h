@@ -25,7 +25,7 @@ public:
     const char* key7_label() const override { return "Change"; }
     bool on_key(uint32_t key, UiContext& ui) override;
 
-    enum Row { Theme, StartPage, SpeedUnit, Coordinates, SkyPrn, SatelliteOutput, kRows };
+    enum Row { Theme, StartPage, SpeedUnit, Coordinates, SkyPrn, SatelliteOutput, TrackFiles, kRows };
 
 private:
     struct RowWidgets {

@@ -38,11 +38,20 @@ StatusBar::StatusBar(lv_obj_t* parent, const UiContext& ui) {
     page_label_ = make_label(bar_, ui.fonts.body_bold, c.accent, "");
     lv_obj_align(page_label_, LV_ALIGN_LEFT_MID, 4, 0);
 
-    auto* right = make_box(bar_, 0, 0, 200, kStatusBarHeight);
+    auto* right = make_box(bar_, 0, 0, 220, kStatusBarHeight);
     lv_obj_align(right, LV_ALIGN_RIGHT_MID, -4, 0);
     lv_obj_set_flex_flow(right, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(right, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(right, 6, 0);
+
+    // Recording dot: a "REC" label would not fit next to the longest page titles.
+    rec_ = lv_obj_create(right);
+    lv_obj_remove_style_all(rec_);
+    lv_obj_set_size(rec_, 8, 8);
+    lv_obj_set_style_radius(rec_, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(rec_, c.bad, 0);
+    lv_obj_set_style_bg_opa(rec_, LV_OPA_COVER, 0);
+    lv_obj_add_flag(rec_, LV_OBJ_FLAG_HIDDEN);
 
     badge_ = lv_obj_create(right);
     lv_obj_remove_style_all(badge_);
@@ -69,6 +78,15 @@ void StatusBar::update(const UiContext& ui) {
     const auto& c = ui.colors;
     const auto& gnss = ui.gnss;
     const auto& s = gnss.state();
+
+    if (gnss.track_recording() == lv_obj_has_flag(rec_, LV_OBJ_FLAG_HIDDEN)) {
+        if (gnss.track_recording()) {
+            lv_obj_remove_flag(rec_, LV_OBJ_FLAG_HIDDEN);
+        }
+        else {
+            lv_obj_add_flag(rec_, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
 
     // Fix badge.
     const char* badge = s.fix_label();

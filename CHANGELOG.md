@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.0 (2026-12-18)
+
+- GPX track recording: `7` on the Trip page starts and stops it; a red dot in the status bar while it runs. A point every second while moving, every 30 s while standing, a new segment after a gap of more than 5 s. Files in `~/.local/share/gnss-info/tracks/`, valid GPX after every write (every 10 s).
+- The journal says whether the receiver started cold (GNSS Info switched the Cap on) or the Cap was already powered, also in the first fix line.
+- A notice when MeshZero's radio (`meshtasticd`) is running: it reads the same port and switches the receiver to position sentences only.
+- Steadier course: averaged over the last seconds (up to 5 s when walking, newer seconds count more) and shown only while moving, the same on Overview, Dashboard and the sky plots. Overview no longer shows a random course when standing. Tested on two walks: the shown course changes about 4–5° per second instead of 10–12°.
+- Optional raw NMEA file next to each GPX track (Settings > Track files: `GPX + NMEA`, `record_nmea=yes`), to replay a walk in the simulator. The desktop tool `gnss-info_course_replay` compares the receiver's course with the smoothed one in such a file.
+- The main loop sleeps until the next LVGL timer is due, as in the updated CardputerZero template.
+
 ## 1.0.0 (2026-12-11)
 
 First public release.

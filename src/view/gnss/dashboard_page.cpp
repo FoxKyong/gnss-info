@@ -81,12 +81,12 @@ void DashboardPage::update(UiContext& ui) {
     std::snprintf(text, sizeof(text), "%s  max %.1f", unit.name, max_kmh * unit.factor);
     set_text(tiles_[0].detail, text);
 
-    // Course: meaningless when standing still.
-    const bool moving = fix && !std::isnan(s.speed_kmh) && s.speed_kmh >= 2.0 && !std::isnan(s.course_deg);
-    if (moving) {
-        std::snprintf(text, sizeof(text), "%.0f°", s.course_deg);
+    // Course: smoothed, and meaningless when standing (see CourseFilter).
+    if (fix && ui.gnss.course_valid()) {
+        const double deg = ui.gnss.course_deg();
+        std::snprintf(text, sizeof(text), "%.0f°", deg);
         set_text(tiles_[1].value, text);
-        set_text(tiles_[1].detail, model::cardinal_16(s.course_deg));
+        set_text(tiles_[1].detail, model::cardinal_16(deg));
     }
     else {
         set_text(tiles_[1].value, model::kUnknown);

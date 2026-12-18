@@ -73,6 +73,7 @@ struct ViewSettings {
     int speed_unit{0};  // 0 km/h, 1 m/s, 2 kn, 3 mph (dashboard)
     int start_page{0};  // 0 Overview, 1 Dashboard, 2 last used
     bool auto_satellite_output{true};
+    bool record_nmea{false};  // NMEA file next to each GPX track
     int settings_row{0};  // selected row on the Settings page (not saved)
 };
 

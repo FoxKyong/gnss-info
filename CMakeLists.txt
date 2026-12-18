@@ -6,7 +6,7 @@
 
 cmake_minimum_required(VERSION 3.31)
 
-project(gnss-info VERSION 1.0.0 LANGUAGES C CXX)
+project(gnss-info VERSION 1.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -656,6 +656,17 @@ if(USE_DESKTOP)
     add_executable(${PROJECT_NAME}_satellite_output_tests tests/satellite_output_test.cpp)
     target_link_libraries(${PROJECT_NAME}_satellite_output_tests PRIVATE ${PROJECT_NAME}_model)
     add_test(NAME satellite_output COMMAND ${PROJECT_NAME}_satellite_output_tests)
+    add_executable(${PROJECT_NAME}_track_tests tests/track_test.cpp)
+    target_link_libraries(${PROJECT_NAME}_track_tests PRIVATE ${PROJECT_NAME}_model)
+    add_test(NAME track COMMAND ${PROJECT_NAME}_track_tests)
+    add_executable(${PROJECT_NAME}_course_filter_tests tests/course_filter_test.cpp)
+    target_link_libraries(${PROJECT_NAME}_course_filter_tests PRIVATE ${PROJECT_NAME}_model)
+    add_test(NAME course_filter COMMAND ${PROJECT_NAME}_course_filter_tests)
+
+    # Receiver course vs smoothed course in a recorded .nmea file.
+    add_executable(${PROJECT_NAME}_course_replay tools/course_replay.cpp)
+    target_link_libraries(${PROJECT_NAME}_course_replay PRIVATE ${PROJECT_NAME}_model)
+    add_test(NAME course_replay_sample COMMAND ${PROJECT_NAME}_course_replay ${CMAKE_CURRENT_SOURCE_DIR}/testdata/sample.nmea)
 endif()
 
 # Package deb

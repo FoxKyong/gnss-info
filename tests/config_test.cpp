@@ -75,6 +75,7 @@ void test_save_round_trip() {
     c.coordinates = 2;
     c.sky_prn = true;
     c.auto_satellite_output = false;
+    c.record_nmea = true;
     std::string error;
     CHECK(app::save_application_config(path, c, error));
     const auto text = read(path);
@@ -85,13 +86,14 @@ void test_save_round_trip() {
     CHECK(text.find("dark_mode=yes") == std::string::npos);
     CHECK(text.find("start_page=last\nlast_page=history\n") != std::string::npos);
     CHECK(text.find("[display]\nspeed_unit=mph\ncoordinates=ddm\nsky_prn=yes") != std::string::npos);
-    CHECK(text.find("[gnss]\nauto_satellite_output=no") != std::string::npos);
+    CHECK(text.find("[gnss]\nauto_satellite_output=no\nrecord_nmea=yes") != std::string::npos);
     CHECK(!std::filesystem::exists(path + ".tmp"));
 
     app::ApplicationConfig back;
     CHECK(app::load_application_config(path, back, error));
     CHECK(!back.dark_mode && back.start_page == 2 && back.last_page == "history");
     CHECK(back.speed_unit == 3 && back.coordinates == 2 && back.sky_prn && !back.auto_satellite_output);
+    CHECK(back.record_nmea);
 
     // Saving again changes nothing.
     CHECK(app::save_application_config(path, c, error));
@@ -107,6 +109,7 @@ void test_new_file() {
     back.auto_satellite_output = false;
     CHECK(app::load_application_config(path, back, error));
     CHECK(back.auto_satellite_output);
+    CHECK(!back.record_nmea);  // off unless asked for
 }
 
 }  // namespace

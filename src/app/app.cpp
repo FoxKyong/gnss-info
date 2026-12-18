@@ -15,6 +15,7 @@
 #include "linux_input.h"
 #include "theme.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -112,6 +113,7 @@ void copy_view_settings(const gnssui::ViewSettings& from, ApplicationConfig& to)
     to.sky_prn = from.sky_show_prn;
     to.start_page = from.start_page;
     to.auto_satellite_output = from.auto_satellite_output;
+    to.record_nmea = from.record_nmea;
 }
 
 // APPLaunch stops apps with SIGTERM (long Esc); exit the loop so destructors run
@@ -138,6 +140,9 @@ platform::GnssSourceConfig gnss_source_config() {
                 LOG_WARN("GNSS_INFO_BAUD={} is not a supported rate; using {}", baud, config.baud);
                 break;
         }
+    }
+    if (const char* power = std::getenv("GNSS_INFO_POWER_PATH")) {
+        config.power_path = power;  // for tests: any file holding 0 or 1; empty disables
     }
     if (const char* replay = std::getenv("GNSS_INFO_REPLAY")) {
         config.replay_file = replay;
@@ -256,8 +261,9 @@ int Application::run() {
 
     viewmodel::GnssViewModel gnss(gnss_source_config());
     gnss.set_auto_satellite_output(config.auto_satellite_output);
-    LOG_INFO("GNSS source: {} (auto_satellite_output={})", gnss.source_status().description,
-             config.auto_satellite_output ? "yes" : "no");
+    gnss.set_record_nmea(config.record_nmea);
+    LOG_INFO("GNSS source: {} (auto_satellite_output={}, record_nmea={})", gnss.source_status().description,
+             config.auto_satellite_output ? "yes" : "no", config.record_nmea ? "yes" : "no");
     gnss.start();
     gnssui::MainScreen main_screen(assets, view_model, gnss);
     SettingsPersistence persistence{user_config_path, config};
@@ -268,6 +274,7 @@ int Application::run() {
         settings.sky_show_prn = config.sky_prn;
         settings.start_page = config.start_page;
         settings.auto_satellite_output = config.auto_satellite_output;
+        settings.record_nmea = config.record_nmea;
         main_screen.set_config_path(user_config_path);
         main_screen.set_save_callback([&persistence, &main_screen] {
             copy_view_settings(main_screen.settings(), persistence.config);
@@ -305,8 +312,13 @@ int Application::run() {
            && simulator_frame.process_events()
 #endif
     ) {
-        lv_timer_handler();
-        lv_delay_ms(5);
+        // Sleep until the next LVGL timer is due, at most 5 ms (as in the
+        // template since CardputerZero/Template 0749ebe).
+        uint32_t until_next = lv_timer_handler();
+        if (until_next == LV_NO_TIMER_READY) {
+            until_next = 5;
+        }
+        lv_delay_ms(std::clamp<uint32_t>(until_next, 1, 5));
     }
 
     if (quit_observer) {

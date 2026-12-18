@@ -30,6 +30,14 @@ struct GnssSourceConfig {
     bool replay_loop{true};
 };
 
+// What GNSS Info found and did with the Cap's 5 V rail at start.
+enum class PowerState {
+    NotControlled,  // no power path (desktop, replay, not a CardputerZero)
+    AlreadyOn,      // rail was on: the receiver may have kept its satellite data
+    SwitchedOn,     // rail was off, switched on: the receiver starts cold
+    SwitchFailed,   // rail was off and could not be switched on
+};
+
 struct GnssSourceStatus {
     bool replay{false};
     bool open{false};
@@ -43,6 +51,7 @@ struct GnssSourceStatus {
     uint64_t last_rx_ms{0};   // monotonic ms of last byte, 0 = never
     uint64_t opened_ms{0};
     bool power_switched_on{false};  // we turned the 5 V rail on (and will turn it off)
+    PowerState power_state{PowerState::NotControlled};
 };
 
 // A complete NMEA line and the wall-clock time (CLOCK_REALTIME, µs) at which

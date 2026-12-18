@@ -175,11 +175,14 @@ void GnssSource::power_on() {
     if (!read_file(config_.power_path, value)) {
         return;  // not a CardputerZero, or no permission: just try the port
     }
+    PowerState state = PowerState::AlreadyOn;
     if (value == "0") {
         power_switched_on_ = write_file(config_.power_path, "1");
-        std::lock_guard<std::mutex> lock(mutex_);
-        status_.power_switched_on = power_switched_on_;
+        state = power_switched_on_ ? PowerState::SwitchedOn : PowerState::SwitchFailed;
     }
+    std::lock_guard<std::mutex> lock(mutex_);
+    status_.power_switched_on = power_switched_on_;
+    status_.power_state = state;
 }
 
 void GnssSource::power_restore() {

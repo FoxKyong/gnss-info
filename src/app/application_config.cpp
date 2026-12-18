@@ -83,6 +83,7 @@ std::vector<Entry> entries_of(const ApplicationConfig& c) {
         {"display", "coordinates", choice_name(kCoordinateNames, c.coordinates)},
         {"display", "sky_prn", c.sky_prn ? "yes" : "no"},
         {"gnss", "auto_satellite_output", c.auto_satellite_output ? "yes" : "no"},
+        {"gnss", "record_nmea", c.record_nmea ? "yes" : "no"},
     };
 }
 
@@ -138,6 +139,9 @@ bool load_application_config(const std::string& path,
         }
         else if (section == "gnss" && key == "auto_satellite_output") {
             ok = parse_bool(value, config.auto_satellite_output);
+        }
+        else if (section == "gnss" && key == "record_nmea") {
+            ok = parse_bool(value, config.record_nmea);
         }
         if (!ok) {
             // Keep reading: one bad value should not discard the rest.

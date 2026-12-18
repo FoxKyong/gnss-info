@@ -17,7 +17,7 @@ class DashboardPage final : public Page {
 public:
     const char* title() const override { return "DASHBOARD"; }
     const char* help() const override {
-        return "Large numbers to read on the move. Course is shown from 2 km/h, max is the trip maximum.\n6  speed unit: km/h, m/s, kn, mph";
+        return "Large numbers to read on the move. Course is averaged over up to 5 s and shown from 2.5 km/h (hidden below 1.5), max is the trip maximum.\n6  speed unit: km/h, m/s, kn, mph";
     }
     void build(lv_obj_t* parent, UiContext& ui) override;
     void update(UiContext& ui) override;

@@ -19,12 +19,12 @@
 namespace gnssui {
 namespace {
 
-constexpr int kRowHeight = 16;
-constexpr int kTop = 3;
+constexpr int kRowHeight = 15;  // 7 rows and 2 info lines in 132 px
+constexpr int kTop = 2;
 constexpr int kMargin = 4;
 
 constexpr const char* kLabels[SettingsPage::kRows] = {
-    "Theme", "Start page", "Speed unit", "Coordinates", "Sky PRN labels", "Satellite output"};
+    "Theme", "Start page", "Speed unit", "Coordinates", "Sky PRN labels", "Satellite output", "Track files"};
 constexpr const char* kStartPages[] = {"Overview", "Dashboard", "Last used"};
 constexpr const char* kSpeedUnits[] = {"km/h", "m/s", "kn", "mph"};
 
@@ -54,13 +54,13 @@ void SettingsPage::build(lv_obj_t* parent, UiContext& ui) {
         row.value = make_label(row.box, ui.fonts.body_bold, c.text, "");
         lv_obj_align(row.value, LV_ALIGN_RIGHT_MID, -6, 0);
     }
-    const int info_top = kTop + kRows * kRowHeight + 4;
+    const int info_top = kTop + kRows * kRowHeight + 3;
     make_hline(parent, ui, kMargin, info_top - 2, kWidth - 2 * kMargin);
     for (int i = 0; i < 2; ++i) {
         info_[i] = make_label(parent, ui.fonts.small, c.text_dim, "");
         lv_obj_set_width(info_[i], kWidth - 2 * kMargin - 12);
         lv_label_set_long_mode(info_[i], LV_LABEL_LONG_MODE_CLIP);
-        lv_obj_set_pos(info_[i], kMargin + 6, info_top + 1 + i * 12);
+        lv_obj_set_pos(info_[i], kMargin + 6, info_top + i * 11);
     }
     selected_ = -1;
     update(ui);
@@ -89,6 +89,7 @@ void SettingsPage::update(UiContext& ui) {
     set_text(rows_[Coordinates].value, model::coordinate_format_name(s.coordinate_format));
     set_text(rows_[SkyPrn].value, s.sky_show_prn ? "On" : "Off");
     set_text(rows_[SatelliteOutput].value, s.auto_satellite_output ? "Auto" : "Off");
+    set_text(rows_[TrackFiles].value, s.record_nmea ? "GPX + NMEA" : "GPX");
     mark_selection(ui);
 
     // "/dev/ttyS0 @ 115200" -> "ttyS0 @ 115200", "replay: /a/b.nmea" -> "replay: b.nmea"
@@ -134,6 +135,10 @@ void SettingsPage::change(int row, UiContext& ui) {
         case SatelliteOutput:
             s.auto_satellite_output = !s.auto_satellite_output;
             ui.gnss.set_auto_satellite_output(s.auto_satellite_output);
+            break;
+        case TrackFiles:
+            s.record_nmea = !s.record_nmea;
+            ui.gnss.set_record_nmea(s.record_nmea);
             break;
         default:
             return;
