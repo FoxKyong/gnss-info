@@ -29,11 +29,12 @@ constexpr int kMaxRight = 218;
 constexpr int kSignalsX = 226;
 constexpr int kNumberWidth = 30;
 
-constexpr std::array<model::GnssSystem, 5> kAlwaysShown = {
+// The receiver's systems, listed also with nothing in view; others only when they appear.
+constexpr std::array<model::GnssSystem, 6> kAlwaysShown = {
     model::GnssSystem::Gps, model::GnssSystem::Glonass, model::GnssSystem::Galileo, model::GnssSystem::BeiDou,
-    model::GnssSystem::Qzss};
-constexpr std::array<model::GnssSystem, 3> kShownWhenPresent = {
-    model::GnssSystem::NavIC, model::GnssSystem::Sbas, model::GnssSystem::Unknown};
+    model::GnssSystem::Qzss, model::GnssSystem::Sbas};
+constexpr std::array<model::GnssSystem, 2> kShownWhenPresent = {model::GnssSystem::NavIC,
+                                                                model::GnssSystem::Unknown};
 
 lv_obj_t* number_label(lv_obj_t* parent, const lv_font_t* font, lv_color_t color, int right) {
     auto* label = make_label(parent, font, color, model::kUnknown);

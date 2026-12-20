@@ -34,7 +34,7 @@ struct GnssSourceConfig {
 enum class PowerState {
     NotControlled,  // no power path (desktop, replay, not a CardputerZero)
     AlreadyOn,      // rail was on: the receiver may have kept its satellite data
-    SwitchedOn,     // rail was off, switched on: the receiver starts cold
+    SwitchedOn,     // rail was off, switched on by GNSS Info
     SwitchFailed,   // rail was off and could not be switched on
 };
 

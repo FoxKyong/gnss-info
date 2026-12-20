@@ -72,6 +72,7 @@ void SignalPage::update(UiContext& ui) {
             case Filter::Galileo: keep = sat.system == model::GnssSystem::Galileo; break;
             case Filter::BeiDou: keep = sat.system == model::GnssSystem::BeiDou; break;
             case Filter::Qzss: keep = sat.system == model::GnssSystem::Qzss; break;
+            case Filter::Sbas: keep = sat.system == model::GnssSystem::Sbas; break;
             case Filter::Count: break;
         }
         if (keep) {
@@ -198,6 +199,7 @@ const char* SignalPage::key6_label() const {
         case Filter::Galileo: return "GAL";
         case Filter::BeiDou: return "BDS";
         case Filter::Qzss: return "QZSS";
+        case Filter::Sbas: return "SBAS";
         case Filter::Count: break;
     }
     return "?";

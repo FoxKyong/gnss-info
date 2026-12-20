@@ -1,7 +1,7 @@
 {
   "app_name": "GNSS Info",
   "package_name": "gnss-info",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "GNSS receiver status for the Cap LoRa-1262: position, satellites, signal strength, fix quality, time, trip, GPX track recording and raw NMEA",
   "store": {
     "summary": "GNSS status and GPX tracks for the Cap LoRa-1262: sky plot, signals, fix, NMEA",

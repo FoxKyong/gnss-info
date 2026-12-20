@@ -61,7 +61,7 @@ GnssViewModel::~GnssViewModel() {
     const bool switched_off = source_->status().power_switched_on;
     source_->stop();
     if (switched_off) {
-        LOG_INFO("GNSS: Cap 5 V switched off again; the next start is cold unless the Cap gets power meanwhile");
+        LOG_INFO("GNSS: Cap 5 V switched off again (it was off when GNSS Info started)");
     }
 }
 
@@ -85,8 +85,8 @@ void GnssViewModel::log_power_state() const {
             LOG_INFO("GNSS: Cap 5 V was already on; the receiver may still have satellite data (warm or hot start)");
             return;
         case PowerState::SwitchedOn:
-            LOG_INFO("GNSS: Cap 5 V was off, switched it on: cold start, the receiver has no satellite data "
-                     "(first fix takes about a minute outdoors)");
+            LOG_INFO("GNSS: Cap 5 V was off, switched it on (the first fix often takes a minute or more "
+                     "outdoors)");
             return;
         case PowerState::SwitchFailed:
             LOG_WARN("GNSS: Cap 5 V is off and could not be switched on ({}); no data unless something else powers it",
@@ -97,7 +97,7 @@ void GnssViewModel::log_power_state() const {
 
 const char* GnssViewModel::start_kind() const {
     switch (source_status_.power_state) {
-        case platform::PowerState::SwitchedOn: return " (cold start)";
+        case platform::PowerState::SwitchedOn: return " (Cap switched on)";
         case platform::PowerState::AlreadyOn: return " (Cap was already powered)";
         default: return "";
     }
@@ -515,7 +515,9 @@ void GnssViewModel::log_events(uint64_t now) {
                  seconds_between(start_ms_, st.first_sentence_ms));
         logged_first_data_ = true;
     }
-    if (!logged_first_fix_ && st.first_fix_ms != 0) {
+    // The first fix is timed from RMC, which comes before GGA in each epoch; the label and the
+    // satellite count come from GGA, so wait until GGA agrees (or 2 s) to log a consistent line.
+    if (!logged_first_fix_ && st.first_fix_ms != 0 && (s.has_fix() || now - st.first_fix_ms >= 2000)) {
         LOG_INFO("GNSS: first fix {} after {:.1f} s{}, used {}/{}", s.fix_label(),
                  seconds_between(start_ms_, st.first_fix_ms), start_kind(), s.satellites_used(),
                  s.satellites_in_view());

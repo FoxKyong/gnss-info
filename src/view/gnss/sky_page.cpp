@@ -14,7 +14,7 @@ namespace {
 
 constexpr int kSkySize = 132;
 constexpr int kPanelX = kSkySize + 6;
-constexpr int kRowHeight = 14;  // six rows (five systems + SBAS) end above the summary line
+constexpr int kRowHeight = 14;  // six rows (GPS..QZSS, SBAS) end above the summary line
 
 lv_obj_t* make_dot(lv_obj_t* parent, int x, int y, lv_color_t color, lv_opa_t fill, int border) {
     auto* dot = make_box(parent, x, y, 7, 7);
@@ -89,22 +89,9 @@ void SkyPage::build(lv_obj_t* parent, UiContext& ui) {
 void SkyPage::update(UiContext& ui) {
     const auto& s = ui.gnss.state();
     const auto& c = ui.colors;
-    int shown = 0;
     for (auto& row : rows_) {
+        // All six systems of the receiver are always listed, also with nothing in view.
         const int view = s.satellites_in_view(row.system);
-        // The receiver's systems (GPS..QZSS) always listed; SBAS only when present.
-        const bool always = row.system == model::GnssSystem::Gps ||
-                            row.system == model::GnssSystem::Glonass ||
-                            row.system == model::GnssSystem::Galileo ||
-                            row.system == model::GnssSystem::BeiDou ||
-                            row.system == model::GnssSystem::Qzss;
-        if (!always && view == 0) {
-            lv_obj_add_flag(row.row, LV_OBJ_FLAG_HIDDEN);
-            continue;
-        }
-        lv_obj_remove_flag(row.row, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_set_y(row.row, 15 + shown * kRowHeight);
-        ++shown;
         char text[24];
         std::snprintf(text, sizeof(text), "%d/%d", s.satellites_used(row.system), view);
         set_text(row.counts, text);

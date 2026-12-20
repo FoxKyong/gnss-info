@@ -27,7 +27,7 @@ public:
     bool on_key(uint32_t key, UiContext& ui) override;
 
 private:
-    enum class Filter { All, Used, Gps, Glonass, Galileo, BeiDou, Qzss, Count };
+    enum class Filter { All, Used, Gps, Glonass, Galileo, BeiDou, Qzss, Sbas, Count };
     enum class Sort { System, Snr, Elevation, Count };
 
     static void delete_cb(lv_event_t* event);

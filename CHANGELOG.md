@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.1 (2026-12-20)
+
+- SBAS is listed on the Sky and Systems pages also with no SBAS satellite in view, like the other systems; the Signal filter has an SBAS step.
+- The journal's "first fix" line named the fix and the used satellites from the second before the fix (for example "first fix NO FIX after 5.1 s, used 0/14"); the time was right. It now waits until the whole second has arrived.
+- The journal no longer calls a start with the Cap switched on a cold start with no satellite data: once the receiver had a fix 5 s after the Cap had been off for 28 minutes. It now says only that the Cap was off and switched on.
+- Signal page: "No satellites in view" (for example a system filter with nothing in view) is one line instead of wrapping over three.
+- Checked on the device: three first fix lines in a row read 3D with 6–7 used satellites; on a 15-minute walk the course behaved as in 1.1.0 (about 4.6° per second, never shown while standing).
+
 ## 1.1.0 (2026-12-18)
 
 - GPX track recording: `7` on the Trip page starts and stops it; a red dot in the status bar while it runs. A point every second while moving, every 30 s while standing, a new segment after a gap of more than 5 s. Files in `~/.local/share/gnss-info/tracks/`, valid GPX after every write (every 10 s).

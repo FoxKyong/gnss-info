@@ -36,7 +36,7 @@ Keys `4` and `5` switch pages; `6` and `7` do what the key bar above them says.
 | **Overview** | position, altitude, speed, course, date and time, DOP, satellites per system, small sky plot | coordinate format | PRN labels |
 | **Dashboard** | speed (with trip maximum), course, altitude, satellites, HDOP, fix and its age, in large tiles | speed unit | |
 | **Sky** | sky plot (used, tracked, not heard) and used/visible per system with mean C/N0 | PRN labels | |
-| **Signal** | C/N0 of every satellite as bars, with the mean of the used ones | filter: all, used, GPS, GLO, GAL, BDS, QZSS | sort: system, C/N0, elevation |
+| **Signal** | C/N0 of every satellite as bars, with the mean of the used ones | filter: all, used, GPS, GLO, GAL, BDS, QZSS, SBAS | sort: system, C/N0, elevation |
 | **Systems** | per system: visible, tracked, used, mean and maximum C/N0, signals (L1 C/A, E1 B/C, B1I …) | mean of all or used | |
 | **Fix** | fix type, quality, mode, status, satellites, time to first fix, fix age, DGPS, PDOP/HDOP/VDOP with a rating, altitudes and geoid separation, accuracy from GST | | |
 | **Coords** | the position as DEG, DMS, DDM, UTM, MGRS, Maidenhead locator, Plus Code and geohash | | |
@@ -154,7 +154,7 @@ Comments go on their own lines.
 
 ### Log
 
-The app writes to the journal through APPLaunch: whether the Cap was already powered or the receiver starts cold, the first sentence and first fix with their times, a Meshtastic radio starting or stopping, fix lost and regained, no data and data back, satellite sentences missing and the requests sent, and a summary every minute and on exit. Never the position.
+The app writes to the journal through APPLaunch: whether the Cap was already powered or GNSS Info switched it on, the first sentence and first fix with their times, a Meshtastic radio starting or stopping, fix lost and regained, no data and data back, satellite sentences missing and the requests sent, and a summary every minute and on exit. Never the position.
 
 ```sh
 journalctl --user -u APPLaunch.service | grep gnss-info
@@ -167,7 +167,7 @@ journalctl --user -u APPLaunch.service | grep gnss-info
 - Only NMEA. Binary protocols (UBX, CASIC binary) are not read.
 - The satellite output request is for CASIC receivers. Others ignore it, and GNSS Info stops after two attempts.
 - Altitude and distance are metric only.
-- When the Cap was off, the receiver starts cold: it has to find the satellites without any saved data, so the first fix takes about a minute outdoors and may not come at all behind coated window glass. GNSS Info switches the Cap off again on exit if it switched it on, so the next start is cold too.
+- When the Cap was off, the first fix often takes a minute or more outdoors (1 to 3 minutes on our walks) and may not come at all behind coated window glass. Once it came after 5 s although the Cap had been off for 28 minutes, so the receiver can keep some satellite data without the Cap's power; for how long is not known. GNSS Info switches the Cap off again on exit if it switched it on.
 
 ## Building
 

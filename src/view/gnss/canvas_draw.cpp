@@ -4,6 +4,8 @@
 
 #include "gnss/canvas_draw.h"
 
+#include <algorithm>
+
 namespace gnssui::draw {
 
 void circle(lv_layer_t* layer, int cx, int cy, int r, lv_color_t color, int width) {
@@ -67,7 +69,14 @@ void text(lv_layer_t* layer, const lv_font_t* font, lv_color_t color, int cx, in
     dsc.text_local = 1;
     dsc.align = align;
     const int h = lv_font_get_line_height(font);
-    lv_area_t area{cx - 30, cy - h / 2, cx + 30, cy + h / 2};
+    // Centred: at least 60 px wide, wider for longer text so it does not wrap.
+    int half = 30;
+    if (align == LV_TEXT_ALIGN_CENTER) {
+        lv_point_t size;
+        lv_text_get_size(&size, text, font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        half = std::max(half, size.x / 2 + 1);
+    }
+    lv_area_t area{cx - half, cy - h / 2, cx + half, cy + h / 2};
     if (align == LV_TEXT_ALIGN_LEFT) {
         area.x1 = cx;
         area.x2 = cx + 320;
