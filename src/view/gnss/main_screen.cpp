@@ -6,7 +6,9 @@
 
 #include "asset_manager.h"
 #include "base_viewmodel.h"
+#include "compass_viewmodel.h"
 #include "gnss/overview_page.h"
+#include "gnss/compass_page.h"
 #include "gnss/coords_page.h"
 #include "gnss/dashboard_page.h"
 #include "gnss/fix_page.h"
@@ -17,6 +19,7 @@
 #include "gnss/sky_page.h"
 #include "gnss/systems_page.h"
 #include "gnss/time_page.h"
+#include "gnss/track_page.h"
 #include "gnss/trip_page.h"
 #include "gnss_viewmodel.h"
 #include "linux_input.h"
@@ -36,8 +39,8 @@
 namespace gnssui {
 
 MainScreen::MainScreen(app::AssetManager& assets, viewmodel::BaseViewModel& base,
-                       viewmodel::GnssViewModel& gnss)
-    : ui_{assets, base, gnss, load_fonts(assets), make_colors(base.is_dark_mode()), base.is_dark_mode()} {
+                       viewmodel::GnssViewModel& gnss, viewmodel::CompassViewModel& compass)
+    : ui_{assets, base, gnss, compass, load_fonts(assets), make_colors(base.is_dark_mode()), base.is_dark_mode()} {
     factories_.push_back([] { return std::make_unique<OverviewPage>(); });
     factories_.push_back([] { return std::make_unique<DashboardPage>(); });
     factories_.push_back([] { return std::make_unique<SkyPage>(); });
@@ -47,6 +50,10 @@ MainScreen::MainScreen(app::AssetManager& assets, viewmodel::BaseViewModel& base
     factories_.push_back([] { return std::make_unique<CoordsPage>(); });
     factories_.push_back([] { return std::make_unique<TimePage>(); });
     factories_.push_back([] { return std::make_unique<TripPage>(); });
+    factories_.push_back([] { return std::make_unique<TrackPage>(); });
+    if (compass.available()) {
+        factories_.push_back([] { return std::make_unique<CompassPage>(); });
+    }
     factories_.push_back([] { return std::make_unique<HistoryPage>(); });
     factories_.push_back([] { return std::make_unique<NmeaPage>(); });
     factories_.push_back([] { return std::make_unique<SettingsPage>(); });
@@ -183,7 +190,6 @@ void MainScreen::show_page(size_t index) {
     page_ = factories_[page_index_]();
     page_->build(content_, ui_);
     status_bar_->set_page(page_->title(), static_cast<int>(page_index_), static_cast<int>(factories_.size()));
-    refresh_key_bar();
     refresh();
 }
 
@@ -192,7 +198,6 @@ void MainScreen::refresh() {
     if (page_) {
         page_->update(ui_);
     }
-    refresh_key_bar();  // page key labels may change over time (e.g. a reset prompt timing out)
     if (ui_.gnss.notice_serial() != shown_notice_ && toast_) {
         shown_notice_ = ui_.gnss.notice_serial();
         toast_->show(ui_.gnss.notice_text(),
@@ -200,6 +205,7 @@ void MainScreen::refresh() {
                      3000);
     }
     refresh_banner();
+    refresh_key_bar();  // page key labels may change over time (e.g. a reset prompt timing out)
 }
 
 void MainScreen::show_help(bool visible) {
@@ -226,13 +232,22 @@ void MainScreen::refresh_key_bar() {
         return;
     }
     const bool multi = factories_.size() > 1;
-    key_bar_->set_labels({multi ? "Prev" : nullptr, multi ? "Next" : nullptr,
-                          page_ ? page_->key6_label() : nullptr, page_ ? page_->key7_label() : nullptr,
+    const char* key6 = banner_keys_ ? "Hide" : page_ ? page_->key6_label() : nullptr;
+    const char* key7 = banner_keys_ ? "Settings" : page_ ? page_->key7_label() : nullptr;
+    key_bar_->set_labels({multi ? "Prev" : nullptr, multi ? "Next" : nullptr, key6, key7,
                           ui_.dark ? "Light" : "Dark"});
 }
 
 void MainScreen::refresh_banner() {
     const auto state = ui_.gnss.data_state();
+    banner_keys_ = false;
+    const auto& shown_config = ui_.gnss.source_config();
+    const std::string shown_source = std::string(platform::receiver_kind_name(shown_config.kind)) + shown_config.device;
+    if (state != banner_state_ || shown_source != banner_source_) {
+        banner_state_ = state;
+        banner_source_ = shown_source;
+        banner_hidden_ = false;
+    }
     if (state == viewmodel::DataState::Receiving) {
         if (page_ && page_->needs_satellite_data() && ui_.gnss.satellite_sentences_missing()) {
             set_text(banner_title_, "NO SATELLITE DATA");
@@ -261,11 +276,31 @@ void MainScreen::refresh_banner() {
         }
         return;
     }
+    if (banner_hidden_ || (page_ && !page_->needs_data())) {
+        lv_obj_add_flag(banner_, LV_OBJ_FLAG_HIDDEN);
+        return;
+    }
+    using platform::ReceiverKind;
     const auto& source = ui_.gnss.source_status();
+    const auto kind = ui_.gnss.source_config().kind;
     std::string detail;
     if (state == viewmodel::DataState::PortError) {
         set_text(banner_title_, "CANNOT OPEN GNSS PORT");
-        detail = source.error + "\nIs the Cap LoRa-1262 attached?";
+        detail = source.error;
+        if (source.port_busy) {
+            set_text(banner_title_, "GNSS PORT IN USE");
+            detail = "Another app uses " + source.device + " and does not\nshare it. Close that app; GNSS Info goes on\nas soon as the port is free.";
+        }
+        else switch (kind) {
+            case ReceiverKind::Cap: detail += "\nIs the Cap LoRa-1262 attached?"; break;
+            case ReceiverKind::Usb: detail += "\nReceiver plugged in? USB switch at the hub side?"; break;
+            default: detail += "\nSettings > Receiver chooses another port."; break;
+        }
+    }
+    else if (state == viewmodel::DataState::Unreadable) {
+        set_text(banner_title_, "NO NMEA IN THE DATA");
+        detail = source.device + " sends data, but no NMEA sentence\ncan be read at " + std::to_string(source.baud) + " baud.\n" +
+                 (source.baud_searching ? "Trying the other rates..." : "Settings > Baud rate: try Auto.");
     }
     else {
         set_text(banner_title_, "NO GNSS DATA");
@@ -279,11 +314,22 @@ void MainScreen::refresh_banner() {
                           source.description.c_str(), silent, static_cast<unsigned long long>(source.bytes));
         }
         detail = line;
-        detail += ui_.gnss.meshtastic_radio_running() ? "\nMeshZero radio (meshtasticd) uses the port."
-                                                      : "\nCap LoRa-1262 attached? Another app using the port?";
+        if (ui_.gnss.meshtastic_radio_running()) {
+            detail += "\nMeshZero radio (meshtasticd) uses the port.";
+        }
+        else if (kind == ReceiverKind::Cap) {
+            detail += "\nCap LoRa-1262 attached? Another app using the port?";
+        }
+        else if (kind == ReceiverKind::Grove) {
+            detail += "\nReceiver on the Grove port? TX and RX swapped?";
+        }
+        else {
+            detail += "\nIs this port the GNSS receiver?";
+        }
     }
     set_text(banner_detail_, detail);
     lv_obj_remove_flag(banner_, LV_OBJ_FLAG_HIDDEN);
+    banner_keys_ = true;
 }
 
 void MainScreen::request_rebuild() {
@@ -340,8 +386,12 @@ bool MainScreen::handle_key(uint32_t key, bool long_pressed) {
             }
             return true;
         }
-        esc_pressed_ = key;
-        if (page_index_ != 0) {
+        esc_pressed_ = key;  // a held Esc still exits
+        if (banner_keys_) {
+            banner_hidden_ = true;
+            refresh();
+        }
+        else if (page_index_ != 0) {
             show_page(0);
         }
         else {
@@ -379,6 +429,17 @@ bool MainScreen::handle_key(uint32_t key, bool long_pressed) {
             return true;
         default:
             break;
+    }
+
+    if (banner_keys_ && (key == '6' || key == LV_KEY_ENTER)) {
+        banner_hidden_ = true;
+        refresh();
+        return true;
+    }
+    if (banner_keys_ && key == '7') {
+        ui_.settings.settings_row = SettingsPage::Receiver;
+        show_page(factories_.size() - 1);  // Settings is the last page
+        return true;
     }
 
     if (key == 'f' || key == 'F') {

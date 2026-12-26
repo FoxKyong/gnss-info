@@ -9,6 +9,7 @@ GNSS Info's own code is under the [MIT licence](LICENSE). The device program als
 | CardputerZero Template (application skeleton: startup, display and input drivers, toast, screenshots) | 2026 | MIT | <https://github.com/CardputerZero/Template> |
 | LVGL | 9.5.0 | MIT | <https://github.com/lvgl/lvgl> |
 | {fmt} | 10.1.1 | MIT | <https://github.com/fmtlib/fmt> |
+| World Magnetic Model coefficients (NOAA/NCEI and British Geological Survey) | WMM2025 | public domain | <https://www.ncei.noaa.gov/products/world-magnetic-model> |
 
 LVGL is fetched at the tag pinned in `CMakeLists.txt`, {fmt} at the tag in the same file when the CardputerZero sysroot lacks it. Of LVGL's bundled third-party code the build enables:
 

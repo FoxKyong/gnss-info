@@ -29,12 +29,10 @@ constexpr int kMaxRight = 218;
 constexpr int kSignalsX = 226;
 constexpr int kNumberWidth = 30;
 
-// The receiver's systems, listed also with nothing in view; others only when they appear.
-constexpr std::array<model::GnssSystem, 6> kAlwaysShown = {
+// Listed also with nothing in view.
+constexpr std::array<model::GnssSystem, 7> kAlwaysShown = {
     model::GnssSystem::Gps, model::GnssSystem::Glonass, model::GnssSystem::Galileo, model::GnssSystem::BeiDou,
-    model::GnssSystem::Qzss, model::GnssSystem::Sbas};
-constexpr std::array<model::GnssSystem, 2> kShownWhenPresent = {model::GnssSystem::NavIC,
-                                                                model::GnssSystem::Unknown};
+    model::GnssSystem::Qzss, model::GnssSystem::NavIC, model::GnssSystem::Sbas};
 
 lv_obj_t* number_label(lv_obj_t* parent, const lv_font_t* font, lv_color_t color, int right) {
     auto* label = make_label(parent, font, color, model::kUnknown);
@@ -162,10 +160,10 @@ void SystemsPage::update(UiContext& ui) {
     }
 
     std::vector<model::GnssSystem> shown(kAlwaysShown.begin(), kAlwaysShown.end());
-    for (auto sys : kShownWhenPresent) {
-        if (stats[static_cast<size_t>(sys)].view > 0 && shown.size() < kMaxRows) {
-            shown.push_back(sys);
-        }
+    // Satellites of an unrecognised system take the row of an absent NavIC: there is no eighth row.
+    if (stats[static_cast<size_t>(model::GnssSystem::Unknown)].view > 0 &&
+        stats[static_cast<size_t>(model::GnssSystem::NavIC)].view == 0) {
+        std::replace(shown.begin(), shown.end(), model::GnssSystem::NavIC, model::GnssSystem::Unknown);
     }
 
     auto fill = [&](Row& row, const SystemStats& st, lv_color_t name_color) {

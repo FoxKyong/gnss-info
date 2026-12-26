@@ -33,6 +33,7 @@ const char* data_state_name(DataState state) {
     switch (state) {
         case DataState::PortError: return "port error";
         case DataState::NoData: return "no data";
+        case DataState::Unreadable: return "unreadable data";
         case DataState::Receiving: return "receiving";
     }
     return "?";
@@ -46,6 +47,7 @@ double seconds_between(uint64_t from, uint64_t to) {
 
 GnssViewModel::GnssViewModel(platform::GnssSourceConfig config)
     : source_(std::make_unique<platform::GnssSource>(std::move(config))) {
+    auto_baud_ = source_->config().first_baud;
     source_status_ = source_->status();
 }
 
@@ -58,47 +60,101 @@ GnssViewModel::~GnssViewModel() {
         lv_timer_delete(timer_);
         timer_ = nullptr;
     }
+    end_source();
+}
+
+void GnssViewModel::end_source() {
     const bool switched_off = source_->status().power_switched_on;
     source_->stop();
     if (switched_off) {
-        LOG_INFO("GNSS: Cap 5 V switched off again (it was off when GNSS Info started)");
+        LOG_INFO("GNSS: {} 5 V switched off again (it was off when GNSS Info started)",
+                 platform::receiver_kind_name(source_->config().kind));
     }
 }
 
 void GnssViewModel::start() {
+    begin_source(platform::monotonic_ms());
+    timer_ = lv_timer_create(poll_timer_cb, kPollPeriodMs, this);
+}
+
+void GnssViewModel::begin_source(uint64_t now) {
     source_->start();
     source_status_ = source_->status();
     log_power_state();
-    start_ms_ = platform::monotonic_ms();
-    rate_window_start_ms_ = start_ms_;
-    last_summary_ms_ = start_ms_;
-    timer_ = lv_timer_create(poll_timer_cb, kPollPeriodMs, this);
+    start_ms_ = now;
+    rate_window_start_ms_ = now;
+    last_summary_ms_ = now;
+}
+
+void GnssViewModel::change_source(platform::GnssSourceConfig config) {
+    config.first_baud = auto_baud_;
+    pending_source_ = std::make_unique<platform::GnssSourceConfig>(std::move(config));
+    pending_source_ms_ = now_ms();
+}
+
+void GnssViewModel::switch_source(uint64_t now) {
+    const auto config = std::move(pending_source_);
+    const auto& current = source_->config();
+    if (config->kind == current.kind && config->device == current.device && config->baud == current.baud) {
+        return;  // stepped through all choices back to the current one
+    }
+    log_summary("before the receiver change", now);
+    end_source();
+    source_ = std::make_unique<platform::GnssSource>(*config);
+    LOG_INFO("GNSS source changed: {} (receiver: {})", source_->status().description,
+             platform::receiver_kind_name(config->kind));
+
+    // Nothing the old receiver reported may be shown as the new one's.
+    parser_ = model::NmeaParser{};
+    raw_lines_.clear();
+    counters_.clear();
+    course_ = model::CourseFilter{};
+    trip_fixes_seen_ = 0;
+    sat_policy_ = model::SatelliteOutputPolicy{};
+    clock_offsets_.clear();
+    clock_offset_min_s_ = clock_offset_last_s_ = std::numeric_limits<double>::quiet_NaN();
+    logged_data_state_ = DataState::NoData;
+    logged_first_data_ = logged_first_fix_ = logged_has_fix_ = logged_no_gsv_ = false;
+    last_fix_log_ms_ = 0;
+    summary_sentences_ = 0;
+    rate_window_sentences_ = rate_window_fixes_ = 0;
+    sentence_rate_ = fix_rate_ = 0.0;
+    radio_pid_ = 0;
+    last_radio_check_ms_ = 0;
+    begin_source(now);
 }
 
 void GnssViewModel::log_power_state() const {
     using platform::PowerState;
     const auto& path = source_->config().power_path;
+    const char* where = platform::receiver_kind_name(source_->config().kind);
+    if (source_status_.other_powered) {
+        LOG_WARN("GNSS: the Cap is powered, too, and shares the UART with the Grove port; if a Cap with a "
+                 "receiver is attached, the two garble each other");
+    }
     switch (source_status_.power_state) {
         case PowerState::NotControlled:
             return;
         case PowerState::AlreadyOn:
-            LOG_INFO("GNSS: Cap 5 V was already on; the receiver may still have satellite data (warm or hot start)");
+            LOG_INFO("GNSS: {} 5 V was already on; the receiver may still have satellite data (warm or hot start)",
+                     where);
             return;
         case PowerState::SwitchedOn:
-            LOG_INFO("GNSS: Cap 5 V was off, switched it on (the first fix often takes a minute or more "
-                     "outdoors)");
+            LOG_INFO("GNSS: {} 5 V was off, switched it on (the first fix often takes a minute or more "
+                     "outdoors)", where);
             return;
         case PowerState::SwitchFailed:
-            LOG_WARN("GNSS: Cap 5 V is off and could not be switched on ({}); no data unless something else powers it",
-                     path);
+            LOG_WARN("GNSS: {} 5 V is off and could not be switched on ({}); no data unless something else powers it",
+                     where, path);
             return;
     }
 }
 
-const char* GnssViewModel::start_kind() const {
+std::string GnssViewModel::start_kind() const {
+    const std::string where = platform::receiver_kind_name(source_->config().kind);
     switch (source_status_.power_state) {
-        case platform::PowerState::SwitchedOn: return " (Cap switched on)";
-        case platform::PowerState::AlreadyOn: return " (Cap was already powered)";
+        case platform::PowerState::SwitchedOn: return " (" + where + " switched on)";
+        case platform::PowerState::AlreadyOn: return " (" + where + " was already powered)";
         default: return "";
     }
 }
@@ -114,6 +170,10 @@ DataState GnssViewModel::data_state() const {
     if (source_status_.last_rx_ms == 0 || now_ms() - source_status_.last_rx_ms > kNoDataTimeoutMs) {
         return DataState::NoData;
     }
+    if (source_status_.unreadable_since_ms != 0 &&
+        now_ms() - source_status_.unreadable_since_ms > kUnreadableTimeoutMs) {
+        return DataState::Unreadable;
+    }
     return DataState::Receiving;
 }
 
@@ -126,9 +186,16 @@ void GnssViewModel::poll_timer_cb(lv_timer_t* timer) {
 
 void GnssViewModel::poll() {
     const uint64_t now = now_ms();
+    if (pending_source_ && now - pending_source_ms_ >= kSourceChangeDelayMs) {
+        switch_source(now);
+    }
     scratch_.clear();
     source_->drain(scratch_);
     source_status_ = source_->status();
+    if (source_->config().baud == 0 && !source_status_.replay && !source_status_.baud_searching &&
+        source_status_.last_valid_ms != 0) {
+        auto_baud_ = source_status_.baud;
+    }
 
     const uint64_t sentences_before = parser_.state().stats.sentences_ok;
     const uint64_t fixes_before = parser_.state().stats.fixes;
@@ -166,6 +233,7 @@ void GnssViewModel::poll() {
     if (parser_.state().stats.fixes != trip_fixes_seen_) {
         trip_fixes_seen_ = parser_.state().stats.fixes;
         trip_.update(parser_.state(), now);
+        sketch_.update(parser_.state(), now);
         course_.update(parser_.state(), now);
         record_track(now);
     }
@@ -185,7 +253,7 @@ void GnssViewModel::poll() {
     sample_history(now);
 
     if (!scratch_.empty() || now - last_publish_ms_ >= kIdlePublishMs) {
-        parser_.prune(now);
+        parser_.prune(now, gsv_timeout_ms());
         last_publish_ms_ = now;
         revision_.set(revision_.value() + 1);
     }
@@ -213,7 +281,9 @@ void GnssViewModel::count_sentence(const std::string& line, uint64_t now) {
 }
 
 void GnssViewModel::check_meshtastic_radio(uint64_t now) {
-    if (is_replay() || (last_radio_check_ms_ != 0 && now - last_radio_check_ms_ < kRadioCheckPeriodMs)) {
+    // USB receivers have a port of their own; the radio is on the Cap.
+    if (is_replay() || source_->config().kind == platform::ReceiverKind::Usb ||
+        (last_radio_check_ms_ != 0 && now - last_radio_check_ms_ < kRadioCheckPeriodMs)) {
         return;
     }
     last_radio_check_ms_ = now;
@@ -226,7 +296,7 @@ void GnssViewModel::check_meshtastic_radio(uint64_t now) {
     if (pid != 0) {
         LOG_WARN("GNSS: Meshtastic radio {} (pid {}) is running; it reads the same port ({}) and may switch "
                  "the receiver's satellite sentences off",
-                 kMeshtasticRadioProcess, pid, source_->config().device);
+                 kMeshtasticRadioProcess, pid, source_status_.device);
         notify("Meshtastic radio is running", true);
     }
     else {
@@ -419,13 +489,13 @@ bool GnssViewModel::satellite_sentences_missing() const {
     }
     const uint64_t now = now_ms();
     const auto& st = parser_.state().stats;
-    if (st.first_sentence_ms == 0 || now - st.first_sentence_ms < kSatelliteSentenceTimeoutMs) {
+    if (st.first_sentence_ms == 0 || now - st.first_sentence_ms < gsv_timeout_ms()) {
         return false;
     }
     for (const auto& counter : counters_) {
         const auto& a = counter.address;
         if (a.size() >= 3 && a.compare(a.size() - 3, 3, "GSV") == 0 &&
-            now - counter.last_ms < kSatelliteSentenceTimeoutMs) {
+            now - counter.last_ms < gsv_timeout_ms()) {
             return false;
         }
     }
@@ -497,6 +567,13 @@ void GnssViewModel::log_events(uint64_t now) {
     const auto& s = parser_.state();
     const auto& st = s.stats;
 
+    if (source_status_.power_lost > logged_power_lost_) {
+        LOG_WARN("GNSS: another app switched {} 5 V off, switched on again ({}x)",
+                 platform::receiver_kind_name(source_->config().kind), source_status_.power_lost);
+        notify("Another app cut the power; on again", true);
+    }
+    logged_power_lost_ = source_status_.power_lost;
+
     const DataState data = data_state();
     if (data != logged_data_state_) {
         if (data == DataState::PortError) {
@@ -505,14 +582,18 @@ void GnssViewModel::log_events(uint64_t now) {
         else if (data == DataState::NoData && logged_data_state_ == DataState::Receiving) {
             LOG_WARN("GNSS: no data for {:.0f} s", seconds_between(source_status_.last_rx_ms, now));
         }
+        else if (data == DataState::Unreadable) {
+            LOG_WARN("GNSS: data arrives but no valid NMEA sentence ({}, {} baud{})", source_status_.device,
+                     source_status_.baud, source_status_.baud_searching ? ", searching the rate" : "");
+        }
         else if (data == DataState::Receiving && logged_first_data_) {
             LOG_INFO("GNSS: data back");
         }
         logged_data_state_ = data;
     }
     if (!logged_first_data_ && st.first_sentence_ms != 0) {
-        LOG_INFO("GNSS: first valid sentence {} after {:.1f} s", st.last_sentence,
-                 seconds_between(start_ms_, st.first_sentence_ms));
+        LOG_INFO("GNSS: first valid sentence {} after {:.1f} s ({})", st.last_sentence,
+                 seconds_between(start_ms_, st.first_sentence_ms), source_status_.description);
         logged_first_data_ = true;
     }
     // The first fix is timed from RMC, which comes before GGA in each epoch; the label and the
@@ -536,10 +617,10 @@ void GnssViewModel::log_events(uint64_t now) {
     if (no_gsv != logged_no_gsv_) {
         if (no_gsv) {
             LOG_WARN("GNSS: no satellite sentences (GSV) for {} s; receiver outputs only: {}",
-                     kSatelliteSentenceTimeoutMs / 1000, recent_sentence_types());
+                     gsv_timeout_ms() / 1000, recent_sentence_types());
         }
         else if (data_state() == DataState::Receiving &&
-                 gsv_received_since(now > kSatelliteSentenceTimeoutMs ? now - kSatelliteSentenceTimeoutMs : 0)) {
+                 gsv_received_since(now > gsv_timeout_ms() ? now - gsv_timeout_ms() : 0)) {
             // Only when GSV really came back, not when all data stopped (logged separately).
             LOG_INFO("GNSS: satellite sentences (GSV) arriving again");
         }

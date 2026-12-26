@@ -7,6 +7,7 @@
 #include "base_viewmodel.h"
 #include "gnss_format.h"
 #include "gnss_viewmodel.h"
+#include "receiver_config.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -19,12 +20,15 @@
 namespace gnssui {
 namespace {
 
-constexpr int kRowHeight = 15;  // 7 rows and 2 info lines in 132 px
+constexpr int kRowHeight = 15;  // 7 visible rows and 2 info lines in 132 px
+constexpr int kVisibleRows = 7;
+constexpr int kScrollbar = 5;
 constexpr int kTop = 2;
 constexpr int kMargin = 4;
 
 constexpr const char* kLabels[SettingsPage::kRows] = {
-    "Theme", "Start page", "Speed unit", "Coordinates", "Sky PRN labels", "Satellite output", "Track files"};
+    "Theme", "Start page", "Speed unit", "Coordinates", "Sky PRN labels",
+    "Receiver", "Baud rate", "Satellite output", "Track files"};
 constexpr const char* kStartPages[] = {"Overview", "Dashboard", "Last used"};
 constexpr const char* kSpeedUnits[] = {"km/h", "m/s", "kn", "mph"};
 
@@ -37,13 +41,43 @@ std::string shorten_home(const std::string& path) {
     return path;
 }
 
+std::string receiver_text(const ViewSettings& s) {
+    if (s.receiver == "cap") return "Cap";
+    if (s.receiver == "grove") return "Grove";
+    if (s.receiver == "usb") return "USB";
+    // A path: whole when it fits next to the label, else its end.
+    constexpr size_t kMaxPath = 28;
+    return s.receiver.size() <= kMaxPath ? s.receiver
+                                         : "..." + s.receiver.substr(s.receiver.size() - (kMaxPath - 3));
+}
+
+// "Auto", with the rate once it is known.
+std::string baud_text(const UiContext& ui) {
+    if (ui.settings.baud != 0) {
+        return std::to_string(ui.settings.baud);
+    }
+    const auto& status = ui.gnss.source_status();
+    if (ui.gnss.source_change_pending() || status.baud_searching) {
+        return "Auto";
+    }
+    return "Auto (" + std::to_string(status.baud) + ")";
+}
+
 }  // namespace
 
 void SettingsPage::build(lv_obj_t* parent, UiContext& ui) {
     const auto& c = ui.colors;
+    list_ = make_box(parent, kMargin, kTop, kWidth - 2 * kMargin, kVisibleRows * kRowHeight);
+    lv_obj_add_flag(list_, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scroll_dir(list_, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(list_, LV_SCROLLBAR_MODE_ON);
+    lv_obj_set_style_width(list_, 3, LV_PART_SCROLLBAR);
+    lv_obj_set_style_radius(list_, 1, LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_color(list_, c.label, LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_opa(list_, LV_OPA_COVER, LV_PART_SCROLLBAR);
     for (int i = 0; i < kRows; ++i) {
         auto& row = rows_[i];
-        row.box = make_box(parent, kMargin, kTop + i * kRowHeight, kWidth - 2 * kMargin, kRowHeight);
+        row.box = make_box(list_, 0, i * kRowHeight, kWidth - 2 * kMargin - kScrollbar, kRowHeight);
         lv_obj_set_style_radius(row.box, 3, 0);
         lv_obj_set_style_bg_color(row.box, c.panel, 0);
         lv_obj_set_style_bg_opa(row.box, LV_OPA_TRANSP, 0);
@@ -54,7 +88,7 @@ void SettingsPage::build(lv_obj_t* parent, UiContext& ui) {
         row.value = make_label(row.box, ui.fonts.body_bold, c.text, "");
         lv_obj_align(row.value, LV_ALIGN_RIGHT_MID, -6, 0);
     }
-    const int info_top = kTop + kRows * kRowHeight + 3;
+    const int info_top = kTop + kVisibleRows * kRowHeight + 3;
     make_hline(parent, ui, kMargin, info_top - 2, kWidth - 2 * kMargin);
     for (int i = 0; i < 2; ++i) {
         info_[i] = make_label(parent, ui.fonts.small, c.text_dim, "");
@@ -78,6 +112,10 @@ void SettingsPage::mark_selection(UiContext& ui) {
         set_text_color(rows_[i].label, on ? ui.colors.text : ui.colors.label);
         set_text_color(rows_[i].value, on ? ui.colors.accent : ui.colors.text);
     }
+    if (row >= 0 && row < kRows) {
+        lv_obj_update_layout(list_);
+        lv_obj_scroll_to_view(rows_[row].box, LV_ANIM_OFF);
+    }
     selected_ = row;
 }
 
@@ -88,12 +126,20 @@ void SettingsPage::update(UiContext& ui) {
     set_text(rows_[SpeedUnit].value, kSpeedUnits[s.speed_unit % 4]);
     set_text(rows_[Coordinates].value, model::coordinate_format_name(s.coordinate_format));
     set_text(rows_[SkyPrn].value, s.sky_show_prn ? "On" : "Off");
+    if (s.source_fixed) {
+        set_text(rows_[Receiver].value, ui.gnss.is_replay() ? "Replay" : "Set by environment");
+        set_text(rows_[BaudRate].value, ui.gnss.is_replay() ? "-" : std::to_string(ui.gnss.source_status().baud));
+    }
+    else {
+        set_text(rows_[Receiver].value, receiver_text(s));
+        set_text(rows_[BaudRate].value, baud_text(ui));
+    }
     set_text(rows_[SatelliteOutput].value, s.auto_satellite_output ? "Auto" : "Off");
     set_text(rows_[TrackFiles].value, s.record_nmea ? "GPX + NMEA" : "GPX");
     mark_selection(ui);
 
     // "/dev/ttyS0 @ 115200" -> "ttyS0 @ 115200", "replay: /a/b.nmea" -> "replay: b.nmea"
-    std::string source = ui.gnss.source_status().description;
+    std::string source = ui.gnss.source_change_pending() ? "switching..." : ui.gnss.source_status().description;
     const auto slash = source.rfind('/');
     if (slash != std::string::npos) {
         const auto prefix_end = source.rfind(' ', slash);
@@ -132,6 +178,31 @@ void SettingsPage::change(int row, UiContext& ui) {
         case SkyPrn:
             s.sky_show_prn = !s.sky_show_prn;
             break;
+        case Receiver:
+            if (s.source_fixed) {
+                return;
+            }
+            if (s.receiver == "cap") s.receiver = "grove";
+            else if (s.receiver == "grove") s.receiver = "usb";
+            else if (s.receiver == "usb" && !s.receiver_path.empty()) s.receiver = s.receiver_path;
+            else s.receiver = "cap";
+            ui.gnss.change_source(platform::make_source_config(s.receiver, s.baud));
+            break;
+        case BaudRate: {
+            if (s.source_fixed) {
+                return;
+            }
+            // Auto, then every rate upwards.
+            int next = platform::kBaudRates.front();
+            for (size_t i = 0; i < platform::kBaudRates.size(); ++i) {
+                if (platform::kBaudRates[i] == s.baud) {
+                    next = i + 1 < platform::kBaudRates.size() ? platform::kBaudRates[i + 1] : 0;
+                }
+            }
+            s.baud = next;
+            ui.gnss.change_source(platform::make_source_config(s.receiver, s.baud));
+            break;
+        }
         case SatelliteOutput:
             s.auto_satellite_output = !s.auto_satellite_output;
             ui.gnss.set_auto_satellite_output(s.auto_satellite_output);

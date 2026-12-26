@@ -54,6 +54,9 @@ void test_checksum() {
     CHECK(p.feed("$GPTXT,01,01,01,ANTENNA OPEN*99", 1) == R::ChecksumError);
     CHECK(p.state().stats.checksum_errors == 1);
     CHECK(p.feed("garbage", 1) == R::Malformed);
+    CHECK(p.feed("$x\xfe\xf8\x80\x06,1", 1) == R::Malformed);  // noise at a wrong baud rate
+    CHECK(p.feed("$GNxyz,1", 1) == R::Malformed);
+    CHECK(p.state().stats.first_sentence_ms == 0);
     // Noise before '$' is skipped.
     CHECK(p.feed("\x01\x7f$GPTXT,01,01,01,ANTENNA OPEN*25\r\n", 2) == R::Ok);
     CHECK(p.state().antenna_status == "OPEN");
@@ -175,6 +178,47 @@ void test_legacy_nmea() {
     CHECK_NEAR(p.state().sigma_alt_m, 2.9, 1e-9);
 }
 
+// Dual band with NavIC, as from an L1/L5 receiver.
+void test_dual_band() {
+    NmeaParser p;
+    const auto find = [&p](GnssSystem system, int prn) -> const model::Satellite* {
+        for (const auto& s : p.state().satellites) {
+            if (s.system == system && s.prn == prn) return &s;
+        }
+        return nullptr;
+    };
+    CHECK(p.feed(nmea("GPGSV,1,1,02,05,60,120,41,12,35,210,33,1"), 10) == R::Ok);
+    CHECK(p.feed(nmea("GPGSV,1,1,01,05,60,120,44,8"), 10) == R::Ok);
+    CHECK(p.feed(nmea("GAGSV,1,1,01,03,40,050,38,7"), 10) == R::Ok);
+    CHECK(p.feed(nmea("GAGSV,1,1,01,03,40,050,40,1"), 10) == R::Ok);
+    CHECK(p.feed(nmea("GBGSV,1,1,01,21,50,080,35,B"), 10) == R::Ok);  // hexadecimal signal id
+    CHECK(p.feed(nmea("GIGSV,1,1,02,02,12,110,31,06,20,120,,1"), 10) == R::Ok);
+    CHECK(p.state().satellites.size() == 6);  // two bands are still one satellite
+    const auto* gps = find(GnssSystem::Gps, 5);
+    CHECK(gps && gps->snr_by_signal[1] == 41 && gps->snr_by_signal[8] == 44 && gps->best_snr() == 44);
+    const auto* galileo = find(GnssSystem::Galileo, 3);
+    CHECK(galileo && galileo->snr_by_signal[7] == 38 && galileo->snr_by_signal[1] == 40);
+    const auto* beidou = find(GnssSystem::BeiDou, 21);
+    CHECK(beidou && beidou->snr_by_signal[11] == 35);
+    CHECK(std::string(model::signal_name(GnssSystem::BeiDou, 11)) == "B2I");
+    CHECK(std::string(model::signal_name(GnssSystem::Sbas, 8)) == "L5");
+    CHECK(find(GnssSystem::NavIC, 2) && find(GnssSystem::NavIC, 6));
+    CHECK(p.feed(nmea("GNGSA,A,3,02,06,,,,,,,,,,,1.2,0.8,0.9,6"), 11) == R::Ok);
+    CHECK(p.state().satellites_used(GnssSystem::NavIC) == 2);
+    CHECK(p.state().satellites_used() == 2);
+    // GGA of a dual band receiver counts signals: 2 GPS satellites on 3 signals, 1 Galileo on 2, 2 NavIC.
+    CHECK(p.feed(nmea("GNGSA,A,3,05,12,,,,,,,,,,,1.2,0.8,0.9,1"), 12) == R::Ok);
+    CHECK(p.feed(nmea("GNGSA,A,3,03,,,,,,,,,,,,1.2,0.8,0.9,3"), 12) == R::Ok);
+    CHECK(p.feed(nmea("GNGGA,101530.00,4800.0000,N,01100.0000,E,1,07,0.8,300.0,M,46.0,M,,"), 12) == R::Ok);
+    CHECK(p.state().sats_used_gga == 7);
+    CHECK(p.state().satellites_used() == 5);
+    CHECK(p.state().satellites_used() <= p.state().satellites_in_view());
+    // L5 fades: the satellite stays with L1.
+    CHECK(p.feed(nmea("GPGSV,1,1,00,8"), 1000) == R::Ok);
+    gps = find(GnssSystem::Gps, 5);
+    CHECK(gps && gps->best_snr() == 41);
+}
+
 void test_coordinates() {
     CHECK_NEAR(NmeaParser::parse_coordinate("4807.038", "N"), 48.0 + 7.038 / 60.0, 1e-12);
     CHECK_NEAR(NmeaParser::parse_coordinate("01131.000", "W"), -(11.0 + 31.0 / 60.0), 1e-12);
@@ -186,6 +230,8 @@ void test_names() {
     CHECK(std::string(model::signal_name(GnssSystem::Galileo, 7)) == "E1 B/C");
     CHECK(std::string(model::signal_name(GnssSystem::Gps, 1)) == "L1 C/A");
     CHECK(std::string(model::signal_name(GnssSystem::BeiDou, 11)) == "B2I");
+    CHECK(std::string(model::signal_name(GnssSystem::BeiDou, 4)) == "B2a");  // Locosys
+    CHECK(std::string(model::signal_name(GnssSystem::BeiDou, 5)) == "B2a");  // NMEA 4.11
     CHECK(std::string(model::signal_name(GnssSystem::Gps, 0)) == "any");
     CHECK(model::signal_name(GnssSystem::Glonass, 9) == nullptr);
     CHECK(model::signal_name(GnssSystem::Unknown, 1) == nullptr);
@@ -272,6 +318,7 @@ int main(int argc, char** argv) {
     test_coordinates();
     test_format();
     test_names();
+    test_dual_band();
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

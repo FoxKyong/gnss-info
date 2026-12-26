@@ -23,6 +23,7 @@ class AssetManager;
 namespace viewmodel {
 class BaseViewModel;
 class GnssViewModel;
+class CompassViewModel;
 }  // namespace viewmodel
 
 namespace gnssui {
@@ -74,6 +75,12 @@ struct ViewSettings {
     int start_page{0};  // 0 Overview, 1 Dashboard, 2 last used
     bool auto_satellite_output{true};
     bool record_nmea{false};  // NMEA file next to each GPX track
+    std::string receiver{"cap"};  // "cap", "grove", "usb" or a serial port path
+    int baud{0};                  // 0 = auto
+    std::string receiver_path;    // path from the config file, offered in Settings (not saved)
+    bool source_fixed{false};     // set by the environment or a replay (not saved)
+    bool compass_true_north{true};  // Compass page (not saved)
+    int track_zoom{0};    // Track page: 0 = whole way (not saved)
     int settings_row{0};  // selected row on the Settings page (not saved)
 };
 
@@ -81,6 +88,7 @@ struct UiContext {
     app::AssetManager& assets;
     viewmodel::BaseViewModel& base;
     viewmodel::GnssViewModel& gnss;
+    viewmodel::CompassViewModel& compass;
     Fonts fonts;
     Colors colors;
     bool dark{true};

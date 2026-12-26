@@ -181,7 +181,11 @@ NmeaParser::Result NmeaParser::feed(std::string_view raw_line, uint64_t now_ms) 
     }
 
     const auto address = f[0];
-    if (address.size() < 5) {
+    // Noise (wrong baud rate) can start with '$', too; without a checksum only
+    // the address tells it from a sentence.
+    const bool plain = std::all_of(address.begin(), address.end(),
+                                   [](char c) { return (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'); });
+    if (address.size() < 5 || !plain) {
         ++stats.malformed;
         return Result::Malformed;
     }
@@ -452,8 +456,9 @@ NmeaParser::Result NmeaParser::handle_gsv(std::string_view talker, const Fields&
     int signal = 0;
     size_t blocks = payload / 4;
     if (payload % 4 == 1) {
-        int value;
-        if (to_int(f.back(), value) && value >= 0 && value < static_cast<int>(kMaxSignals)) {
+        // One hexadecimal digit, e.g. BeiDou B2I = B.
+        const int value = f.back().size() == 1 ? hex_value(f.back()[0]) : -1;
+        if (value >= 0 && value < static_cast<int>(kMaxSignals)) {
             signal = value;
         }
     }
@@ -679,7 +684,13 @@ int GnssState::satellites_in_view() const {
 int GnssState::satellites_used() const {
     const int used = static_cast<int>(
         std::count_if(satellites.begin(), satellites.end(), [](const Satellite& s) { return s.used; }));
-    return std::max(used, sats_used_gga);
+    // Dual band receivers may count signals in GGA, not satellites: a Locosys
+    // LU23030-V2 said 64 with 40 satellites in GSA and 50 in view.
+    const bool several_signals = std::any_of(satellites.begin(), satellites.end(), [](const Satellite& s) {
+        return std::count_if(s.snr_by_signal.begin(), s.snr_by_signal.end(),
+                             [](int16_t snr) { return snr != kSignalAbsent; }) > 1;
+    });
+    return used > 0 && several_signals ? used : std::max(used, sats_used_gga);
 }
 
 int GnssState::satellites_in_view(GnssSystem system) const {
@@ -779,7 +790,8 @@ const char* signal_name(GnssSystem system, int signal_id) {
     static constexpr const char* kGps[] = {nullptr, "L1 C/A", "L1 P", "L1 M", "L2 P", "L2C-M", "L2C-L", "L5-I", "L5-Q"};
     static constexpr const char* kGlonass[] = {nullptr, "G1 C/A", "G1 P", "G2 C/A", "G2 P"};
     static constexpr const char* kGalileo[] = {nullptr, "E5a", "E5b", "E5a+b", "E6-A", "E6-BC", "E1 A", "E1 B/C"};
-    static constexpr const char* kBeiDou[] = {nullptr, "B1I", "B1Q", "B1C", "B1A", "B2a", "B2b",
+    // 4 is B1A in NMEA 4.11, a signal for authorised users only; Locosys receivers number B2a so.
+    static constexpr const char* kBeiDou[] = {nullptr, "B1I", "B1Q", "B1C", "B2a", "B2a", "B2b",
                                               "B2a+b", "B3I", "B3Q", "B3A", "B2I", "B2Q"};
     static constexpr const char* kQzss[] = {nullptr, "L1 C/A", "L1C-D", "L1C-P", "LIS", "L2C-M",
                                             "L2C-L", "L5-I", "L5-Q", "L6D", "L6E"};
@@ -795,7 +807,7 @@ const char* signal_name(GnssSystem system, int signal_id) {
         case GnssSystem::BeiDou: return pick(kBeiDou);
         case GnssSystem::Qzss: return pick(kQzss);
         case GnssSystem::NavIC: return pick(kNavIC);
-        case GnssSystem::Sbas: return signal_id == 1 ? "L1" : nullptr;
+        case GnssSystem::Sbas: return signal_id == 1 ? "L1" : signal_id == 7 || signal_id == 8 ? "L5" : nullptr;
         case GnssSystem::Unknown: break;
     }
     return nullptr;

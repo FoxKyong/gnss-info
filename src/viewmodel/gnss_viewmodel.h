@@ -12,6 +12,7 @@
 #include "nmea_parser.h"
 #include "satellite_output.h"
 #include "track.h"
+#include "track_sketch.h"
 #include "trip.h"
 #include "subjects.h"
 
@@ -28,6 +29,7 @@ namespace viewmodel {
 enum class DataState {
     PortError,  // cannot open the port / file
     NoData,     // open, but nothing received recently
+    Unreadable, // bytes arrive, but no valid NMEA sentence (wrong baud rate, not a GNSS receiver)
     Receiving,  // NMEA arriving
 };
 
@@ -64,6 +66,16 @@ public:
 
     void start();
 
+    // Switch to another receiver. Applied kSourceChangeDelayMs after the last
+    // call, so stepping through the choices in Settings does not switch the
+    // power of every connector on the way. Trip, history and a running track go on.
+    void change_source(platform::GnssSourceConfig config);
+    bool source_change_pending() const { return pending_source_ != nullptr; }
+    // Rate the automatic search found last, also in an earlier run; 0 = none.
+    int auto_baud() const { return auto_baud_; }
+    const platform::GnssSourceConfig& source_config() const { return source_->config(); }
+    static constexpr uint64_t kSourceChangeDelayMs = 1500;
+
     lv_subject_t* revision_subject() { return revision_.native(); }
 
     const model::GnssState& state() const { return parser_.state(); }
@@ -72,12 +84,18 @@ public:
     const std::vector<SentenceCounter>& sentence_counters() const { return counters_; }
     uint64_t start_ms() const { return start_ms_; }
 
-    // Data arrives but no GSV for kSatelliteSentenceTimeoutMs (e.g. another app
+    // Data arrives but no GSV for gsv_timeout_ms() (e.g. another app
     // set the receiver to output only RMC/GGA): satellite pages have nothing to show.
     bool satellite_sentences_missing() const;
     // Addresses received within the last few seconds, e.g. "GNRMC, GNGGA".
     std::string recent_sentence_types() const;
-    static constexpr uint64_t kSatelliteSentenceTimeoutMs = 5000;
+    // The Cap's AT6668 sends GSV every second. Others may send it less often to
+    // save bandwidth (MediaTek: usually every 5th epoch), so they get longer.
+    static constexpr uint64_t kCapGsvTimeoutMs = 5000;
+    static constexpr uint64_t kOtherGsvTimeoutMs = 12000;
+    uint64_t gsv_timeout_ms() const {
+        return source_->config().kind == platform::ReceiverKind::Cap ? kCapGsvTimeoutMs : kOtherGsvTimeoutMs;
+    }
 
     // When GSV is missing, ask a CASIC receiver to output GSA/GSV again
     // ($PCAS03, not saved to its flash). Config: [gnss] auto_satellite_output.
@@ -116,7 +134,12 @@ public:
     bool course_valid() const { return course_.valid(); }
 
     const model::TripTracker& trip() const { return trip_; }
-    void reset_trip() { trip_.reset(); }
+    // The way since the start or the last reset, for the Track page.
+    const model::TrackSketch& track_sketch() const { return sketch_; }
+    void reset_trip() {
+        trip_.reset();
+        sketch_.reset();
+    }
 
     // GPX track recording into track_directory(); one file per recording,
     // flushed every kTrackFlushMs and closed on stop or exit.
@@ -143,6 +166,7 @@ public:
 
     static constexpr size_t kRawLineHistory = 120;
     static constexpr uint64_t kNoDataTimeoutMs = 3000;
+    static constexpr uint64_t kUnreadableTimeoutMs = 4000;
 
 private:
     static void poll_timer_cb(lv_timer_t* timer);
@@ -157,12 +181,18 @@ private:
     void note_clock(const std::string& line, int64_t realtime_us);
     void log_summary(const char* what, uint64_t now);
     void log_power_state() const;
+    void begin_source(uint64_t now);
+    void end_source();
+    void switch_source(uint64_t now);
     void check_meshtastic_radio(uint64_t now);
     void record_track(uint64_t now);
     void fail_track(std::string path, const std::string& error);
-    const char* start_kind() const;
+    std::string start_kind() const;
 
     std::unique_ptr<platform::GnssSource> source_;
+    std::unique_ptr<platform::GnssSourceConfig> pending_source_;
+    uint64_t pending_source_ms_{0};
+    int auto_baud_{0};
     model::NmeaParser parser_;
     platform::GnssSourceStatus source_status_;
     std::deque<RawLine> raw_lines_;
@@ -175,6 +205,7 @@ private:
     bool logged_first_fix_{false};
     bool logged_has_fix_{false};
     bool logged_no_gsv_{false};
+    int logged_power_lost_{0};
     bool auto_satellite_output_{true};
     model::SatelliteOutputPolicy sat_policy_;
     uint32_t notice_serial_{0};
@@ -190,6 +221,7 @@ private:
     uint64_t last_sample_ms_{0};
     uint64_t history_taken_{0};
     model::TripTracker trip_;
+    model::TrackSketch sketch_;
     uint64_t trip_fixes_seen_{0};
     model::CourseFilter course_;
     model::GpxFile gpx_;

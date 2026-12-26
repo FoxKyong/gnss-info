@@ -19,10 +19,9 @@ class TripPage final : public Page {
 public:
     const char* title() const override { return "TRIP"; }
     const char* help() const override {
-        return "Counts while moving faster than 2 km/h with HDOP up to 10, from start or the last reset. Kept while the app runs.\n"
+        return "Counts from 2 km/h with HDOP up to 10, since the start or the last reset. Kept while the app runs.\n"
                "6  reset (press twice within 3 s)\n"
-               "7  record a GPX track: a point every second while moving, every 30 s standing. "
-               "Files in ~/.local/share/gnss-info/tracks";
+               "7  record a GPX track (folder: see README)";
     }
     void build(lv_obj_t* parent, UiContext& ui) override;
     void update(UiContext& ui) override;

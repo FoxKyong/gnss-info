@@ -14,7 +14,7 @@ namespace {
 
 constexpr int kSkySize = 132;
 constexpr int kPanelX = kSkySize + 6;
-constexpr int kRowHeight = 14;  // six rows (GPS..QZSS, SBAS) end above the summary line
+constexpr int kRowHeight = 12;  // seven rows end above the summary line
 
 lv_obj_t* make_dot(lv_obj_t* parent, int x, int y, lv_color_t color, lv_opa_t fill, int border) {
     auto* dot = make_box(parent, x, y, 7, 7);
@@ -45,14 +45,16 @@ void SkyPage::build(lv_obj_t* parent, UiContext& ui) {
     lv_obj_set_style_text_align(head_snr, LV_TEXT_ALIGN_RIGHT, 0);
     lv_obj_set_pos(head_snr, kWidth - 54, 1);
 
-    constexpr std::array<model::GnssSystem, 6> kSystems = {
+    constexpr std::array<model::GnssSystem, 7> kSystems = {
         model::GnssSystem::Gps,    model::GnssSystem::Glonass, model::GnssSystem::Galileo,
-        model::GnssSystem::BeiDou, model::GnssSystem::Qzss,    model::GnssSystem::Sbas};
+        model::GnssSystem::BeiDou, model::GnssSystem::Qzss,    model::GnssSystem::NavIC,
+        model::GnssSystem::Sbas};
     for (size_t i = 0; i < kSystems.size(); ++i) {
         auto& row = rows_[i];
         row.system = kSystems[i];
         const int y = 15 + static_cast<int>(i) * kRowHeight;
-        row.row = make_box(parent, kPanelX, y, kWidth - kPanelX - 4, kRowHeight);
+        // Taller than the row pitch: the font needs 14 px.
+        row.row = make_box(parent, kPanelX, y, kWidth - kPanelX - 4, 14);
         const auto color = system_color(ui, row.system);
         make_dot(row.row, 0, 4, color, LV_OPA_COVER, 0);
         auto* name = make_label(row.row, ui.fonts.body, color, model::system_name(row.system));
@@ -90,7 +92,7 @@ void SkyPage::update(UiContext& ui) {
     const auto& s = ui.gnss.state();
     const auto& c = ui.colors;
     for (auto& row : rows_) {
-        // All six systems of the receiver are always listed, also with nothing in view.
+        // Every system is always listed, also with nothing in view.
         const int view = s.satellites_in_view(row.system);
         char text[24];
         std::snprintf(text, sizeof(text), "%d/%d", s.satellites_used(row.system), view);

@@ -35,7 +35,7 @@ private:
     };
 
     std::unique_ptr<SkyPlot> sky_;
-    std::array<SystemRow, 6> rows_{};
+    std::array<SystemRow, 7> rows_{};
     lv_obj_t* footer_{nullptr};
 };
 

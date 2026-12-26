@@ -9,10 +9,12 @@
 #include "application_config.h"
 #include "asset_manager.h"
 #include "base_viewmodel.h"
+#include "compass_viewmodel.h"
 #include "gnss/main_screen.h"
 #include "gnss_viewmodel.h"
 #include "logger.h"
 #include "linux_input.h"
+#include "receiver_config.h"
 #include "theme.h"
 
 #include <algorithm>
@@ -114,6 +116,8 @@ void copy_view_settings(const gnssui::ViewSettings& from, ApplicationConfig& to)
     to.start_page = from.start_page;
     to.auto_satellite_output = from.auto_satellite_output;
     to.record_nmea = from.record_nmea;
+    to.receiver = from.receiver;
+    to.baud = from.baud;
 }
 
 // APPLaunch stops apps with SIGTERM (long Esc); exit the loop so destructors run
@@ -124,22 +128,30 @@ void handle_terminate(int) {
     terminate_requested = true;
 }
 
-platform::GnssSourceConfig gnss_source_config() {
-    platform::GnssSourceConfig config;
+// The receiver from the config, unless the environment names another source;
+// fixed is then set and the Settings page cannot change it.
+platform::GnssSourceConfig gnss_source_config(const ApplicationConfig& app_config, bool& fixed) {
+    auto config = platform::make_source_config(app_config.receiver, app_config.baud);
+    config.first_baud = app_config.last_baud;
+    fixed = false;
     if (const char* device = std::getenv("GNSS_INFO_DEVICE")) {
+        // As before the receiver setting: the given port with the Cap's power switch.
+        config = platform::GnssSourceConfig{};
         config.device = device;
+        fixed = true;
     }
     if (const char* baud = std::getenv("GNSS_INFO_BAUD")) {
         const int value = std::atoi(baud);
-        switch (value) {
-            case 4800: case 9600: case 19200: case 38400: case 57600:
-            case 115200: case 230400: case 460800: case 921600:
-                config.baud = value;
-                break;
-            default:
-                LOG_WARN("GNSS_INFO_BAUD={} is not a supported rate; using {}", baud, config.baud);
-                break;
+        if (std::string(baud) == "auto") {
+            config.baud = 0;
         }
+        else if (platform::is_supported_baud(value)) {
+            config.baud = value;
+        }
+        else {
+            LOG_WARN("GNSS_INFO_BAUD={} is not a supported rate; using {}", baud, config.baud);
+        }
+        fixed = true;
     }
     if (const char* power = std::getenv("GNSS_INFO_POWER_PATH")) {
         config.power_path = power;  // for tests: any file holding 0 or 1; empty disables
@@ -149,10 +161,12 @@ platform::GnssSourceConfig gnss_source_config() {
     }
 #if USE_DESKTOP
     // Desktop default: replay the sample, unless a device (e.g. a pty) is given.
-    if (config.replay_file.empty() && !std::getenv("GNSS_INFO_DEVICE")) {
+    // An empty GNSS_INFO_REPLAY uses the receiver from the settings, as on the device.
+    else if (!std::getenv("GNSS_INFO_DEVICE")) {
         config.replay_file = GNSS_INFO_SAMPLE_FILE;
     }
 #endif
+    fixed = fixed || !config.replay_file.empty();
     return config;
 }
 
@@ -259,13 +273,19 @@ int Application::run() {
     std::signal(SIGTERM, handle_terminate);
     std::signal(SIGINT, handle_terminate);
 
-    viewmodel::GnssViewModel gnss(gnss_source_config());
+    bool source_fixed = false;
+    viewmodel::GnssViewModel gnss(gnss_source_config(config, source_fixed));
     gnss.set_auto_satellite_output(config.auto_satellite_output);
     gnss.set_record_nmea(config.record_nmea);
-    LOG_INFO("GNSS source: {} (auto_satellite_output={}, record_nmea={})", gnss.source_status().description,
+    LOG_INFO("GNSS source: {} (receiver={}, auto_satellite_output={}, record_nmea={})",
+             gnss.source_status().description, source_fixed ? "set by environment or replay" : config.receiver,
              config.auto_satellite_output ? "yes" : "no", config.record_nmea ? "yes" : "no");
     gnss.start();
-    gnssui::MainScreen main_screen(assets, view_model, gnss);
+    const char* iio_root = std::getenv("GNSS_INFO_IIO_ROOT");  // for tests: a directory like the kernel's
+    viewmodel::CompassViewModel compass(
+        iio_root ? iio_root : platform::MotionSensor::kIioRoot,
+        std::filesystem::path(user_config_path).replace_filename("compass-calibration.conf").string());
+    gnssui::MainScreen main_screen(assets, view_model, gnss, compass);
     SettingsPersistence persistence{user_config_path, config};
     {
         auto& settings = main_screen.settings();
@@ -275,6 +295,10 @@ int Application::run() {
         settings.start_page = config.start_page;
         settings.auto_satellite_output = config.auto_satellite_output;
         settings.record_nmea = config.record_nmea;
+        settings.receiver = config.receiver;
+        settings.baud = config.baud;
+        settings.receiver_path = config.receiver.front() == '/' ? config.receiver : "";
+        settings.source_fixed = source_fixed;
         main_screen.set_config_path(user_config_path);
         main_screen.set_save_callback([&persistence, &main_screen] {
             copy_view_settings(main_screen.settings(), persistence.config);
@@ -319,6 +343,11 @@ int Application::run() {
             until_next = 5;
         }
         lv_delay_ms(std::clamp<uint32_t>(until_next, 1, 5));
+        // Another receiver: start with its rate next time.
+        if (!source_fixed && gnss.auto_baud() != persistence.config.last_baud) {
+            persistence.config.last_baud = gnss.auto_baud();
+            persistence.save("last_baud");
+        }
     }
 
     if (quit_observer) {

@@ -1,6 +1,6 @@
 # GNSS Info
 
-Status of the GNSS receiver on the M5Stack CardputerZero with the Cap LoRa-1262: position, satellites, signal strength, fix quality, time, trip and raw NMEA, on twelve pages. Records GPX tracks.
+Status of the GNSS receiver on the M5Stack CardputerZero, in the Cap LoRa-1262, on the Grove port or on USB: position, satellites, signal strength, fix quality, time, trip, a sketch of your way, a compass and raw NMEA, on fourteen pages (thirteen without a magnetometer). Records GPX tracks.
 
 **Shows what the receiver reports. Writes to it only to turn its satellite sentences back on, and never saves anything in it.**
 
@@ -25,7 +25,7 @@ It also explains what is wrong when something is: no data on the port, a port th
 |---|---|
 | M5Stack CardputerZero with Cap LoRa-1262 (AT6668, ATGM336H) | Debian 13, APPLaunch 0.6.111 |
 
-The app reads NMEA 0183 from `/dev/ttyS0` at 115200 baud. Another receiver that sends NMEA there should work too; the automatic satellite output request only applies to CASIC receivers (AT6558, AT6668).
+Without any setting the app reads NMEA 0183 from the Cap. Receivers on the Grove port or on USB are chosen in Settings, see [Other receivers](#other-receivers). The automatic satellite output request only applies to CASIC receivers (AT6558, AT6668).
 
 ## What it does
 
@@ -36,15 +36,17 @@ Keys `4` and `5` switch pages; `6` and `7` do what the key bar above them says.
 | **Overview** | position, altitude, speed, course, date and time, DOP, satellites per system, small sky plot | coordinate format | PRN labels |
 | **Dashboard** | speed (with trip maximum), course, altitude, satellites, HDOP, fix and its age, in large tiles | speed unit | |
 | **Sky** | sky plot (used, tracked, not heard) and used/visible per system with mean C/N0 | PRN labels | |
-| **Signal** | C/N0 of every satellite as bars, with the mean of the used ones | filter: all, used, GPS, GLO, GAL, BDS, QZSS, SBAS | sort: system, C/N0, elevation |
+| **Signal** | C/N0 of every satellite as bars, with the mean of the used ones | filter: all, used, GPS, GLO, GAL, BDS, QZSS, NavIC, SBAS | sort: system, C/N0, elevation |
 | **Systems** | per system: visible, tracked, used, mean and maximum C/N0, signals (L1 C/A, E1 B/C, B1I …) | mean of all or used | |
 | **Fix** | fix type, quality, mode, status, satellites, time to first fix, fix age, DGPS, PDOP/HDOP/VDOP with a rating, altitudes and geoid separation, accuracy from GST | | |
 | **Coords** | the position as DEG, DMS, DDM, UTM, MGRS, Maidenhead locator, Plus Code and geohash | | |
 | **Time** | UTC and local time, day of year, ISO week, GPS week and time of week, Unix time, GPS−UTC, offset of the system clock | | |
 | **Trip** | distance, moving and elapsed time, average and maximum speed, ascent and descent, altitude range, distance and bearing to start, GPX track state | reset (press twice) | record a GPX track, or stop |
+| **Track** | sketch of your way since the start or the last Trip reset, north up, with a scale bar; distance, way back to the start, speed | zoom (whole way, 100 m to 5 km around you) | record a GPX track |
+| **Compass** | heading of the top edge of the device, true or magnetic, with a turning rose, declination, field strength and tilt; the GNSS course as a green dot. Only on a CardputerZero with the BMM150 magnetometer | true or magnetic north | calibrate |
 | **History** | the last 15 minutes as a graph: satellites, C/N0 or HDOP, with a fix strip | value | 2, 5 or 15 min |
 | **NMEA** | raw sentences, coloured by talker, with counters and errors | pause | all, wrapped, without satellite sentences, statistics |
-| **Settings** | theme, start page, units, coordinate format, PRN labels, satellite output; version, port and config file | next row | change |
+| **Settings** | theme, start page, units, coordinate format, PRN labels, receiver and baud rate, satellite output, track files; version, port and config file | next row | change |
 
 <p>
   <img src="docs/images/systems.png" width="320" alt="Systems page">
@@ -52,7 +54,9 @@ Keys `4` and `5` switch pages; `6` and `7` do what the key bar above them says.
   <img src="docs/images/coords.png" width="320" alt="Coordinates in eight formats">
   <img src="docs/images/time.png" width="320" alt="Time page">
   <img src="docs/images/trip.png" width="320" alt="Trip page recording a GPX track">
-  <img src="docs/images/history.png" width="320" alt="History graph of satellites over five minutes">
+  <img src="docs/images/track.png" width="320" alt="Track page: a sketch of the way with a scale bar">
+  <img src="docs/images/compass.png" width="320" alt="Compass page: heading, declination and field strength">
+  <img src="docs/images/history.png" width="320" alt="History graph of satellites over two minutes">
   <img src="docs/images/nmea.png" width="320" alt="Raw NMEA sentences">
   <img src="docs/images/settings.png" width="320" alt="Settings page">
 </p>
@@ -66,11 +70,17 @@ The status bar shows the fix, satellites used/visible, the battery and the time 
   <img src="docs/images/sky-light.png" width="320" alt="Sky page in the light theme">
 </p>
 
+### Compass
+
+Some CardputerZero units have a magnetometer (BMM150), others do not; without it there is no Compass page. Calibrate it once: press `7` and turn the device slowly in all directions until it says "Calibrated". Do it with the Cap attached if you use it that way, because its screws and electronics shift the reading, and again after attaching or removing a module. Until then, and near iron or magnets, the heading is shown in orange: do not rely on it.
+
+True north comes from the World Magnetic Model (WMM2025) at your position, so it needs one fix after the start; magnetic north works without. The sensors are read only while the page is open.
+
 ### What it changes
 
 - **The receiver.** Only when data arrives but no satellite sentences (GSV) for 5 seconds. Some apps switch the receiver to position sentences only; the Sky, Signal and Systems pages would then stay empty. Seen with MeshZero 0.3.0: its Meshtastic radio sets the receiver to RMC and GGA when it starts, and the receiver keeps that after MeshZero closes, because the Cap stays powered. GNSS Info sends `$PCAS03,,,1,1,,,,,,,,,,,,,,*02`, which turns GSA and GSV on and leaves every other sentence as it was. It is not saved in the receiver (no `$PCAS00`), so it lasts until the receiver loses power. Two attempts, at most six per run, so it never keeps fighting another app. Every step is shown and logged. `auto_satellite_output=no` turns it off; then the app never writes to the port.
-- **Power for the Cap.** The app switches the Cap's 5 V supply (`ext_5v_out`) on if it is off, and off again on exit only if it switched it on.
-- **Its own settings**, in `~/.config/gnss-info/gnss-info.conf`, and only when you change one. Screenshots (`fn` + `J`) go to `~/Pictures/Screenshots/`, GPX tracks (and the raw NMEA, if enabled) to `~/.local/share/gnss-info/tracks/`. Nothing else is written.
+- **Power for the receiver.** The app switches the Cap's 5 V supply (`ext_5v_out`) on if it is off, and off again on exit only if it switched it on. If another app switches it off while GNSS Info runs (Errant Map does so five minutes after it was closed), it switches it on again. With the receiver set to Grove it does the same with the Grove port (`grove_5v_out`) instead, and switches that port to UART (`grove_fun`) if it was I2C, back again on exit. With USB or a path it switches nothing.
+- **Its own settings**, in `~/.config/gnss-info/gnss-info.conf`, and only when you change one or `Auto` finds another baud rate. Screenshots (`fn` + `J`) go to `~/Pictures/Screenshots/`, GPX tracks (and the raw NMEA, if enabled) to `~/.local/share/gnss-info/tracks/`, the compass calibration to `~/.config/gnss-info/compass-calibration.conf`. Nothing else is written.
 
 Your position stays on the device. The app has no network code.
 
@@ -105,10 +115,13 @@ GNSS Info then appears in APPLaunch. It runs as the normal user (`pi`), who need
 | Message | Meaning |
 |---|---|
 | **NO GNSS DATA** | the port is open but nothing arrives. Is the Cap attached? Is another app using the port? (Two programs reading the same serial port each get only part of the sentences.) |
-| **CANNOT OPEN GNSS PORT** | `/dev/ttyS0` cannot be opened; the message says why |
+| **CANNOT OPEN GNSS PORT** | the port of the chosen receiver cannot be opened, or no USB serial port is there; the message says why |
+| **NO NMEA IN THE DATA** | bytes arrive but no readable NMEA sentence: usually the wrong baud rate (see [Other receivers](#other-receivers)), or the port is not a GNSS receiver |
 | **NO SATELLITE DATA** | position works but the receiver sends no GSV. GNSS Info asks it to send them again (see above) and shows how that went |
 | `SAT 26/?` in the status bar | the same: satellites used are known, visible ones are not |
 | **Meshtastic radio is running** | MeshZero's radio (`meshtasticd`) runs, for example with its background mode on or a phone connected. It reads the same port and switches the receiver to position sentences only when it starts. GNSS Info checks for it every 5 seconds and names it in the messages above |
+
+The first three cover the page: `6`, Enter or Esc hides the message until something changes, `7` opens Settings at the Receiver row.
 
 A first fix after a long time off takes a few minutes under open sky; indoors it may not come at all. The Fix page shows the time to first fix, or how long it has been trying.
 
@@ -125,6 +138,26 @@ On the Trip page, `7` starts a GPX track and `7` again stops it; closing the app
 An hour of walking is about 3,600 points, roughly 650 kB.
 
 **Raw NMEA next to the track.** Settings > Track files > `GPX + NMEA` also saves every line the receiver sends, unchanged, into a `.nmea` file with the same name (`2026-12-18_093015.nmea`). It applies from the next recording and is written together with the GPX every 10 seconds. The AT6668 sends about 1 kB per second, so an hour is about 3.7 MB, roughly six times the GPX. The file plays back in the simulator (`GNSS_INFO_REPLAY=2026-12-18_093015.nmea`), and the desktop build's `gnss-info_course_replay FILE.nmea` compares the receiver's course with the smoothed one (`--csv` for one line per second; it never prints the position). Like the GPX, the file holds your positions: only your user can read it.
+
+### Other receivers
+
+Settings > **Receiver** chooses where the receiver is:
+
+| Receiver | Port | Power |
+|---|---|---|
+| **Cap** (default) | `/dev/ttyS0` | the Cap's 5 V, switched on when needed |
+| **Grove** | `/dev/ttyS0`, Grove port in UART mode | the Grove port's 5 V, switched on when needed |
+| **USB** | the first USB serial port: `/dev/ttyACM*`, then `/dev/ttyUSB*` | from USB |
+
+`receiver=/dev/...` in the config file names any other serial port; Settings then offers it, too.
+
+**Baud rate** is `Auto` by default. The Cap uses 115200. For the others GNSS Info listens at the usual rates (9600, 38400, 115200, then the rest) until a sentence with a correct checksum arrives; it sends nothing for this. It takes about 2 seconds per rate; the rate found last is remembered (`last_baud`) and tried first. A fixed rate can be chosen instead.
+
+- A change takes effect 1.5 seconds after the last key press, so stepping past a choice does not switch any power. Trip and a running track go on with the new receiver.
+- The Cap and the Grove port share one UART. Do not run two receivers on them at the same time: they garble each other. The Cap LoRa-1262 may stay attached while the Grove port is used, as long as its 5 V supply is off. Attach Cap and Grove modules with the device switched off.
+- USB needs the USB switch on the side of the device set to USB Hub. A USB receiver may be plugged in later or come back; GNSS Info looks for it every 2 seconds. With more than one USB serial device it takes the first, which may not be the receiver: name the port in the config file then.
+- Receivers that send satellite data (GSV) only every few seconds are fine: except for the Cap, GNSS Info waits 12 seconds instead of 5 before it says that satellite data is missing.
+- The receiver must send NMEA. Every receiver that does should work, but only these have been tested on the device so far: the Cap LoRa-1262, on the Grove port the M5Stack Unit GPS SMA (U190), and over USB the Locosys LU23030-V2 (L1 and L5, NavIC) and LS23030-G.
 
 ### Settings
 
@@ -144,6 +177,10 @@ coordinates=deg
 sky_prn=no
 
 [gnss]
+# cap, grove, usb or the path of a serial port
+receiver=cap
+# auto or 4800 to 921600
+baud=auto
 auto_satellite_output=yes
 record_nmea=no
 ```
@@ -162,8 +199,7 @@ journalctl --user -u APPLaunch.service | grep gnss-info
 
 ## Limitations
 
-- The port and baud rate are fixed (`/dev/ttyS0`, 115200).
-- No map. Trip keeps its numbers only while the app runs; tracks are saved as GPX files but cannot be viewed or deleted in the app.
+- No map: the Track page draws only your own way. Trip and that sketch last only while the app runs; saved GPX files cannot be viewed or deleted in the app. The sketch keeps up to 2,000 points: after 6 km or more it gets coarser, but keeps its start.
 - Only NMEA. Binary protocols (UBX, CASIC binary) are not read.
 - The satellite output request is for CASIC receivers. Others ignore it, and GNSS Info stops after two attempts.
 - Altitude and distance are metric only.
@@ -187,9 +223,9 @@ It replays `testdata/sample.nmea`. Environment variables choose another source:
 
 | Variable | Use |
 |---|---|
-| `GNSS_INFO_REPLAY=file.nmea` | replay a recording, one epoch per second |
+| `GNSS_INFO_REPLAY=file.nmea` | replay a recording, one epoch per second; empty (`GNSS_INFO_REPLAY=`) uses the receiver from the settings, as on the device |
 | `GNSS_INFO_DEVICE=/dev/ttyUSB0` | read a serial port |
-| `GNSS_INFO_BAUD=9600` | baud rate for the port |
+| `GNSS_INFO_BAUD=9600` | baud rate for the port, or `auto` |
 | `GNSS_INFO_POWER_PATH=file` | file that stands in for the Cap's 5 V switch (`0` or `1`); empty turns power control off |
 
 The tests run with `ctest --test-dir build/linux-x86-64 -C Debug`.

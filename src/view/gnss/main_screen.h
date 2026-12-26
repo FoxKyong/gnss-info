@@ -12,6 +12,7 @@
 
 #include "gnss/bars.h"
 #include "gnss/page.h"
+#include "gnss_viewmodel.h"
 #include "gnss/ui_kit.h"
 
 #include <functional>
@@ -28,7 +29,7 @@ namespace gnssui {
 class MainScreen {
 public:
     MainScreen(app::AssetManager& assets, viewmodel::BaseViewModel& base,
-               viewmodel::GnssViewModel& gnss);
+               viewmodel::GnssViewModel& gnss, viewmodel::CompassViewModel& compass);
     ~MainScreen();
 
     MainScreen(const MainScreen&) = delete;
@@ -75,6 +76,12 @@ private:
     lv_obj_t* banner_{nullptr};
     lv_obj_t* banner_title_{nullptr};
     lv_obj_t* banner_detail_{nullptr};
+    // The "no data" banner covers the page, so it has its own keys: 6, Enter and
+    // Esc hide it until the state or the receiver changes, 7 opens Settings > Receiver.
+    bool banner_keys_{false};
+    bool banner_hidden_{false};
+    viewmodel::DataState banner_state_{viewmodel::DataState::Receiving};
+    std::string banner_source_;
     lv_obj_t* help_{nullptr};
     lv_obj_t* help_title_{nullptr};
     lv_obj_t* help_page_{nullptr};

@@ -100,6 +100,10 @@ void StatusBar::update(const UiContext& ui) {
             badge = "NO DATA";
             badge_color = c.text_dim;
             break;
+        case viewmodel::DataState::Unreadable:
+            badge = "NO NMEA";
+            badge_color = c.bad;
+            break;
         case viewmodel::DataState::Receiving:
             if (s.has_fix()) {
                 badge_color = s.fix_mode == 2 ? c.warn : c.good;

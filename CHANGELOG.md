@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.2.0 (2026-12-26)
+
+- New Track page: a sketch of your way since the start or the last Trip reset, north up, with the start, your position and course, a scale bar and seven zoom steps. Drawn also without recording; no map behind it.
+- New Compass page on devices with the BMM150 magnetometer: heading of the top edge, true (WMM2025 at your position) or magnetic, corrected for tilt, with a calibration that is kept, and a warning when iron or a magnet disturbs it.
+- Other receivers: Settings > Receiver chooses the Cap, the Grove port (UART) or a USB serial port; `receiver=/dev/...` in the config file names any other port. The Grove port's 5 V and UART mode are switched when needed and restored on exit.
+- Settings > Baud rate: a fixed rate, or Auto, which finds the rate by listening and starts with the last one that worked (the Cap keeps 115200).
+- The Cap is switched on again when another app switches its power off while GNSS Info runs. Errant Map 0.3.4 does that five minutes after it was closed; until now GNSS Info stayed without data.
+- "GNSS PORT IN USE" when another app keeps the port for itself, instead of asking whether the Cap is attached.
+- Help on the Trip page fits the screen; the last lines ran over the key hints.
+- "NO NMEA IN THE DATA" when bytes arrive but no sentence can be read, instead of an endless "no fix".
+- The Settings page can be used while there is no data; the notice no longer covers it. While a "no data" notice is shown, `6`, Enter or Esc hides it and `7` opens Settings at the Receiver row.
+- NavIC is always listed on the Sky and Systems pages and in the Signal filter, like the other systems. The Cap's receiver does not track it; some other receivers do.
+- Dual band receivers: hexadecimal signal ids (BeiDou B2I and others) are read, and SBAS L5 has a name. The number of used satellites is right also when the receiver counts signals instead (it could exceed the satellites in view), and BeiDou B2a of Locosys receivers has its name.
+- Receivers other than the Cap may send satellite data every few seconds: it counts as missing after 12 seconds, not 5.
+
 ## 1.1.1 (2026-12-20)
 
 - SBAS is listed on the Sky and Systems pages also with no SBAS satellite in view, like the other systems; the Signal filter has an SBAS step.

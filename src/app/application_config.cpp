@@ -6,6 +6,8 @@
 
 #include "application_config.h"
 
+#include "receiver_config.h"
+
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
@@ -68,6 +70,34 @@ const char* choice_name(const char* const (&names)[N], int index) {
     return names[(index >= 0 && static_cast<size_t>(index) < N) ? index : 0];
 }
 
+// The keywords in any case; a path is kept as written.
+bool parse_receiver(const std::string& value, std::string& result) {
+    auto receiver = trim(value);
+    if (receiver.empty() || receiver.front() != '/') {
+        receiver = lowercase(receiver);
+    }
+    if (!platform::is_valid_receiver(receiver)) {
+        return false;
+    }
+    result = receiver;
+    return true;
+}
+
+bool parse_baud(const std::string& value, int& result) {
+    const auto normalized = lowercase(trim(value));
+    if (normalized == "auto") {
+        result = 0;
+        return true;
+    }
+    for (const int baud : platform::kBaudRates) {
+        if (normalized == std::to_string(baud)) {
+            result = baud;
+            return true;
+        }
+    }
+    return false;
+}
+
 struct Entry {
     const char* section;
     const char* key;
@@ -82,6 +112,9 @@ std::vector<Entry> entries_of(const ApplicationConfig& c) {
         {"display", "speed_unit", choice_name(kSpeedUnitNames, c.speed_unit)},
         {"display", "coordinates", choice_name(kCoordinateNames, c.coordinates)},
         {"display", "sky_prn", c.sky_prn ? "yes" : "no"},
+        {"gnss", "receiver", c.receiver},
+        {"gnss", "baud", c.baud == 0 ? "auto" : std::to_string(c.baud)},
+        {"gnss", "last_baud", c.last_baud == 0 ? "" : std::to_string(c.last_baud)},
         {"gnss", "auto_satellite_output", c.auto_satellite_output ? "yes" : "no"},
         {"gnss", "record_nmea", c.record_nmea ? "yes" : "no"},
     };
@@ -136,6 +169,20 @@ bool load_application_config(const std::string& path,
         }
         else if (section == "display" && key == "sky_prn") {
             ok = parse_bool(value, config.sky_prn);
+        }
+        else if (section == "gnss" && key == "receiver") {
+            ok = parse_receiver(value, config.receiver);
+        }
+        else if (section == "gnss" && key == "baud") {
+            ok = parse_baud(value, config.baud);
+        }
+        else if (section == "gnss" && key == "last_baud") {
+            if (trim(value).empty()) {
+                config.last_baud = 0;
+            }
+            else {
+                ok = parse_baud(value, config.last_baud);
+            }
         }
         else if (section == "gnss" && key == "auto_satellite_output") {
             ok = parse_bool(value, config.auto_satellite_output);

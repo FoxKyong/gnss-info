@@ -21,6 +21,11 @@ struct ApplicationConfig {
     int speed_unit = 0;      // kSpeedUnitNames
     int coordinates = 0;     // kCoordinateNames
     bool sky_prn = false;
+    // [gnss] receiver: "cap", "grove", "usb" or the path of a serial port.
+    std::string receiver = "cap";
+    // [gnss] baud: 0 = auto.
+    int baud = 0;
+    int last_baud = 0;       // found by "auto" last time, tried first; 0 = none
     // [gnss] auto_satellite_output: re-enable GSV/GSA on CASIC receivers when
     // another app left them off (sent without saving to the receiver).
     bool auto_satellite_output = true;

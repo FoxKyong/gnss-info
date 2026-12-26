@@ -6,7 +6,7 @@
 
 cmake_minimum_required(VERSION 3.31)
 
-project(gnss-info VERSION 1.1.1 LANGUAGES C CXX)
+project(gnss-info VERSION 1.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -426,6 +426,7 @@ target_compile_definitions(${PROJECT_NAME}_platform
 target_link_libraries(${PROJECT_NAME}_platform
     PUBLIC
         lvgl
+        ${PROJECT_NAME}_model
 )
 
 # ====================================================
@@ -650,8 +651,9 @@ if(USE_DESKTOP)
     add_executable(${PROJECT_NAME}_geo_tests tests/geo_test.cpp)
     target_link_libraries(${PROJECT_NAME}_geo_tests PRIVATE ${PROJECT_NAME}_model)
     add_test(NAME geo COMMAND ${PROJECT_NAME}_geo_tests)
-    add_executable(${PROJECT_NAME}_config_tests tests/config_test.cpp src/app/application_config.cpp)
-    target_include_directories(${PROJECT_NAME}_config_tests PRIVATE src/app)
+    add_executable(${PROJECT_NAME}_config_tests tests/config_test.cpp src/app/application_config.cpp
+        src/platform/receiver_config.cpp)
+    target_include_directories(${PROJECT_NAME}_config_tests PRIVATE src/app src/platform)
     add_test(NAME config COMMAND ${PROJECT_NAME}_config_tests)
     add_executable(${PROJECT_NAME}_satellite_output_tests tests/satellite_output_test.cpp)
     target_link_libraries(${PROJECT_NAME}_satellite_output_tests PRIVATE ${PROJECT_NAME}_model)
@@ -659,9 +661,27 @@ if(USE_DESKTOP)
     add_executable(${PROJECT_NAME}_track_tests tests/track_test.cpp)
     target_link_libraries(${PROJECT_NAME}_track_tests PRIVATE ${PROJECT_NAME}_model)
     add_test(NAME track COMMAND ${PROJECT_NAME}_track_tests)
+    add_executable(${PROJECT_NAME}_track_sketch_tests tests/track_sketch_test.cpp)
+    target_link_libraries(${PROJECT_NAME}_track_sketch_tests PRIVATE ${PROJECT_NAME}_model)
+    add_test(NAME track_sketch COMMAND ${PROJECT_NAME}_track_sketch_tests)
+    add_executable(${PROJECT_NAME}_compass_tests tests/compass_test.cpp)
+    target_link_libraries(${PROJECT_NAME}_compass_tests PRIVATE ${PROJECT_NAME}_model)
+    add_test(NAME compass COMMAND ${PROJECT_NAME}_compass_tests)
     add_executable(${PROJECT_NAME}_course_filter_tests tests/course_filter_test.cpp)
     target_link_libraries(${PROJECT_NAME}_course_filter_tests PRIVATE ${PROJECT_NAME}_model)
     add_test(NAME course_filter COMMAND ${PROJECT_NAME}_course_filter_tests)
+
+    add_executable(${PROJECT_NAME}_motion_sensor_tests tests/motion_sensor_test.cpp src/platform/motion_sensor.cpp)
+    target_include_directories(${PROJECT_NAME}_motion_sensor_tests PRIVATE src/platform)
+    target_link_libraries(${PROJECT_NAME}_motion_sensor_tests PRIVATE ${PROJECT_NAME}_model)
+    add_test(NAME motion_sensor COMMAND ${PROJECT_NAME}_motion_sensor_tests)
+
+    add_executable(${PROJECT_NAME}_source_tests tests/gnss_source_test.cpp
+        src/platform/gnss_source.cpp src/platform/receiver_config.cpp)
+    target_include_directories(${PROJECT_NAME}_source_tests PRIVATE src/platform)
+    foreach(part basics fixed_baud other_apps usb auto_baud first_baud)
+        add_test(NAME gnss_source_${part} COMMAND ${PROJECT_NAME}_source_tests ${part})
+    endforeach()
 
     # Receiver course vs smoothed course in a recorded .nmea file.
     add_executable(${PROJECT_NAME}_course_replay tools/course_replay.cpp)

@@ -76,6 +76,9 @@ void test_save_round_trip() {
     c.sky_prn = true;
     c.auto_satellite_output = false;
     c.record_nmea = true;
+    c.receiver = "usb";
+    c.baud = 38400;
+    c.last_baud = 115200;
     std::string error;
     CHECK(app::save_application_config(path, c, error));
     const auto text = read(path);
@@ -86,7 +89,7 @@ void test_save_round_trip() {
     CHECK(text.find("dark_mode=yes") == std::string::npos);
     CHECK(text.find("start_page=last\nlast_page=history\n") != std::string::npos);
     CHECK(text.find("[display]\nspeed_unit=mph\ncoordinates=ddm\nsky_prn=yes") != std::string::npos);
-    CHECK(text.find("[gnss]\nauto_satellite_output=no\nrecord_nmea=yes") != std::string::npos);
+    CHECK(text.find("[gnss]\nreceiver=usb\nbaud=38400\nlast_baud=115200\nauto_satellite_output=no\nrecord_nmea=yes") != std::string::npos);
     CHECK(!std::filesystem::exists(path + ".tmp"));
 
     app::ApplicationConfig back;
@@ -94,10 +97,26 @@ void test_save_round_trip() {
     CHECK(!back.dark_mode && back.start_page == 2 && back.last_page == "history");
     CHECK(back.speed_unit == 3 && back.coordinates == 2 && back.sky_prn && !back.auto_satellite_output);
     CHECK(back.record_nmea);
+    CHECK(back.receiver == "usb" && back.baud == 38400 && back.last_baud == 115200);
 
     // Saving again changes nothing.
     CHECK(app::save_application_config(path, c, error));
     CHECK(read(path) == text);
+}
+
+void test_receiver() {
+    app::ApplicationConfig c;
+    std::string error;
+    CHECK(c.receiver == "cap" && c.baud == 0);
+    CHECK(app::load_application_config(write("r1.conf", "[gnss]\nreceiver= Grove \nbaud=9600\n"), c, error));
+    CHECK(c.receiver == "grove" && c.baud == 9600);
+    CHECK(app::load_application_config(write("r2.conf", "[gnss]\nreceiver=/dev/ttyAMA0\nbaud=Auto\n"), c, error));
+    CHECK(c.receiver == "/dev/ttyAMA0" && c.baud == 0);
+    CHECK(!app::load_application_config(write("r3.conf", "[gnss]\nreceiver=bluetooth\n"), c, error));
+    CHECK(error.find("receiver") != std::string::npos && c.receiver == "/dev/ttyAMA0");
+    CHECK(app::load_application_config(write("r5.conf", "[gnss]\nlast_baud=\n"), c, error) && c.last_baud == 0);
+    CHECK(!app::load_application_config(write("r4.conf", "[gnss]\nbaud=12345\n"), c, error));
+    CHECK(error.find("baud") != std::string::npos && c.baud == 0);
 }
 
 void test_new_file() {
@@ -120,6 +139,7 @@ int main() {
     test_layering();
     test_bad_value_keeps_rest();
     test_save_round_trip();
+    test_receiver();
     test_new_file();
     std::filesystem::remove_all(dir);
     std::printf("%d checks, %d failures\n", checks, failures);

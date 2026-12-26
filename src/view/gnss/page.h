@@ -24,6 +24,9 @@ public:
     // Pages built from GSV data show a notice instead when the receiver sends none.
     virtual bool needs_satellite_data() const { return false; }
 
+    // False: usable without data, so the "no data" notice does not cover it.
+    virtual bool needs_data() const { return true; }
+
     // Labels for the page-specific keys 6 and 7 (nullptr = unused).
     virtual const char* key6_label() const { return nullptr; }
     virtual const char* key7_label() const { return nullptr; }
