@@ -1,7 +1,8 @@
 /*
  * SPDX-FileCopyrightText: 2026 M5Stack Technology CO LTD
+ * SPDX-FileCopyrightText: 2026 Radim Vančo
  *
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later AND MIT
  */
 
 #pragma once
@@ -41,6 +42,8 @@ public:
     lv_font_t* load_standard_font(uint32_t size,
                                   StandardFontWeight weight = StandardFontWeight::Bold);
     lv_font_t* load_mono_font(uint32_t size);
+    // Sans serif with all European letters (the interface font has no "č"); nullptr if not installed.
+    lv_font_t* load_map_font(uint32_t size);
 
 private:
     struct LoadedFont;

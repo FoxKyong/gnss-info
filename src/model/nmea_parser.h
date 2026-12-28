@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * NMEA 0183 parser (up to 4.11: signal ids in GSV, system ids in GSA).
  * Handles RMC, GGA, GSA, GSV, VTG, GLL, ZDA, GST and TXT from any talker.

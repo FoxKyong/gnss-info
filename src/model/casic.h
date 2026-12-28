@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * Commands for CASIC receivers (AT6558/AT6668, ATGM336H modules), from the
  * "CASIC Multimode Satellite Navigation Receiver Protocol Specification"

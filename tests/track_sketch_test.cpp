@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Track sketch: projection, spacing, gaps, bounded memory, view and scale bar.
 
 #include "gnss_geo.h"
@@ -78,6 +78,43 @@ void test_spacing_and_standing() {
     CHECK(t.points().empty() && !t.has_position() && t.version() != version);
 }
 
+void test_errors() {
+    auto s = fix(50.0, 14.0);
+    CHECK(horizontal_error_m(s) == 5.0);
+    s.quality = FixQuality::Dgps;
+    CHECK(horizontal_error_m(s) == 3.0);
+    s.sigma_lat_m = 3.0;
+    s.sigma_lon_m = 4.0;
+    CHECK(horizontal_error_m(s) == 5.0);
+    CHECK(std::isnan(horizontal_error_m(GnssState{})));
+
+    // Standing: the start follows the better fixes, the drift draws nothing.
+    TrackSketch t;
+    auto a = fix(50.0, 14.0, 0.0);
+    a.hdop = 2.6;
+    t.update(a, 1000);
+    auto b = fix(50.0002, 14.0, 0.0);  // 22 m away
+    t.update(b, 2000);
+    CHECK(t.points().size() == 1 && t.points()[0].y > 20.0f && t.points()[0].starts_segment && t.joined());
+    t.update(fix(50.0004, 14.0, 0.0), 3000);  // not better
+    CHECK(t.points().size() == 1 && t.points()[0].y < 25.0f && !t.joined());
+    // A poor fix moves the position only.
+    auto c = fix(50.001, 14.0);
+    c.hdop = 5.6;
+    t.update(c, 4000);
+    CHECK(t.points().size() == 1 && !t.joined() && t.position().y > 100.0f);
+    t.update(fix(50.0003, 14.0), 5000);
+    CHECK(t.points().size() == 2 && !t.points()[1].starts_segment && t.joined());
+    // Poor for longer than a gap: not connected.
+    for (uint64_t now = 6000; now <= 12000; now += 1000) t.update(c, now);
+    t.update(fix(50.0006, 14.0), 13000);
+    CHECK(t.points().size() == 3 && t.points()[2].starts_segment);
+    // Recorded part.
+    t.update(fix(50.0007, 14.0), 14000, true);
+    t.update(fix(50.0008, 14.0), 15000);
+    CHECK(t.points().size() == 5 && t.points()[3].recorded && !t.points()[4].recorded && !t.points()[2].recorded);
+}
+
 void test_gap() {
     TrackSketch t;
     t.update(fix(50.0, 14.0), 1000);
@@ -141,6 +178,7 @@ void test_view() {
 int main() {
     test_projection();
     test_spacing_and_standing();
+    test_errors();
     test_gap();
     test_bounded();
     test_view();

@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * Earth's magnetic field from the World Magnetic Model WMM2025: a compass
  * points to magnetic north, the course from GNSS is true, and the

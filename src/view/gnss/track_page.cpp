@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
 #include "gnss/track_page.h"
@@ -107,11 +107,11 @@ void TrackPage::draw(UiContext& ui) {
     // Far outside coordinates are clamped: LVGL lines take 16-bit-sized values well.
     const auto x_of = [this](const model::SketchPoint& p) { return std::clamp(view_.px(p.x, kCanvasWidth), -4000, 4000); };
     const auto y_of = [this](const model::SketchPoint& p) { return std::clamp(view_.py(p.y, kCanvasHeight), -4000, 4000); };
-    const auto segment = [&](int x1, int y1, int x2, int y2) {
+    const auto segment = [&](int x1, int y1, int x2, int y2, bool recorded) {
         const bool outside = (x1 < 0 && x2 < 0) || (y1 < 0 && y2 < 0) || (x1 >= kCanvasWidth && x2 >= kCanvasWidth) ||
                              (y1 >= kCanvasHeight && y2 >= kCanvasHeight);
         if (!outside) {
-            draw::line(&layer, x1, y1, x2, y2, c.accent, 2);
+            draw::line(&layer, x1, y1, x2, y2, recorded ? c.bad : c.accent, 2);
         }
     };
     int last_x = 0;
@@ -128,14 +128,16 @@ void TrackPage::draw(UiContext& ui) {
         if (!segment_end && std::abs(x - last_x) < 2 && std::abs(y - last_y) < 2) {
             continue;
         }
-        segment(last_x, last_y, x, y);
+        segment(last_x, last_y, x, y, points[i].recorded);
         last_x = x;
         last_y = y;
     }
     const int hx = x_of(here);
     const int hy = y_of(here);
     if (!points.empty()) {
-        segment(last_x, last_y, hx, hy);  // from the last kept point to the position
+        if (sketch.joined()) {
+            segment(last_x, last_y, hx, hy, here.recorded);  // from the last kept point to the position
+        }
         draw::circle(&layer, x_of(points.front()), y_of(points.front()), 5, c.warn, 2);
     }
     if (ui.gnss.course_valid()) {

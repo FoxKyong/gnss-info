@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * Systems: per-constellation table (in view, tracked, used, mean/max C/N0,
  * signals by name) with a totals row.

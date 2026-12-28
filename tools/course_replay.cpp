@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Runs a recorded NMEA file (Settings > Track files: GPX + NMEA) through the
 // parser and the CourseFilter, the same way the app does, and compares the

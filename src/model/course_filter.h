@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * Course over ground for display. The receiver's course (RMC/VTG) comes
  * from the Doppler velocity: at walking speed its noise is a large part of

@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * The single LVGL screen of GNSS Info: status bar, page content, key bar,
  * "no data" banner, key routing and page switching.

@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * GPX track recording: which fix epochs become track points (TrackPolicy),
  * how a point is written (gpx_track_point) and the file itself (GpxFile).

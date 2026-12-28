@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * Sketch of the way since the start or the last trip reset: north up, scale
  * bar, start and current position. No map behind it. Key 6 changes the zoom,
@@ -25,7 +25,7 @@ public:
     const char* help() const override {
         return "Your way since the start or the last Trip reset. Ring: start, dot: you. Not a map, north is up.\n"
                "6  zoom: whole way, or 100 m to 5 km around you\n"
-               "7  record a GPX track (the sketch needs none)";
+               "7  record a GPX track; that part is drawn in red";
     }
     void build(lv_obj_t* parent, UiContext& ui) override;
     void update(UiContext& ui) override;

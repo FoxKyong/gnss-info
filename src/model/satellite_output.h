@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * When to ask the receiver to output satellite sentences again. Pure logic,
  * no I/O: the caller sends the command and reports what it sees.

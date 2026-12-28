@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
 #include "gnss/ui_kit.h"
@@ -8,6 +8,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 namespace gnssui {
@@ -76,6 +77,8 @@ Fonts load_fonts(app::AssetManager& assets) {
     f.big = pick(assets.load_standard_font(20, W::Bold), &lv_font_montserrat_20);
     f.huge = pick(assets.load_standard_font(30, W::Bold), &lv_font_montserrat_28);
     f.mono = pick(assets.load_mono_font(10), &lv_font_montserrat_10);
+    f.map_small = pick(assets.load_map_font(9), f.mono);
+    f.map = pick(assets.load_map_font(11), f.mono);
     return f;
 }
 
@@ -146,6 +149,14 @@ lv_obj_t* make_hline(lv_obj_t* parent, const UiContext& ui, int x, int y, int wi
     lv_obj_set_style_bg_color(line, ui.colors.grid, 0);
     lv_obj_set_style_bg_opa(line, LV_OPA_COVER, 0);
     return line;
+}
+
+std::string shorten_home(const std::string& path) {
+    const char* home = std::getenv("HOME");
+    if (home && *home && path.rfind(home, 0) == 0) {
+        return "~" + path.substr(std::string(home).size());
+    }
+    return path;
 }
 
 std::string format_distance(double metres) {

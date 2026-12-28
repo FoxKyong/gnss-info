@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Renders the app icon from assets/images/gnss-info.svg (a satellite sending
 # to the ground) with rsvg-convert, then writes the launcher icons (100 and
 # 80 px, with the launcher's padding) and the 256 px store icon with

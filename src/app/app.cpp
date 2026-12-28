@@ -1,7 +1,8 @@
 /*
  * SPDX-FileCopyrightText: 2026 M5Stack Technology CO LTD
+ * SPDX-FileCopyrightText: 2026 Radim Vančo
  *
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later AND MIT
  */
 
 #include "app.h"
@@ -116,6 +117,7 @@ void copy_view_settings(const gnssui::ViewSettings& from, ApplicationConfig& to)
     to.start_page = from.start_page;
     to.auto_satellite_output = from.auto_satellite_output;
     to.record_nmea = from.record_nmea;
+    to.map_hidden = from.map_layers.hidden_text();
     to.receiver = from.receiver;
     to.baud = from.baud;
 }
@@ -295,6 +297,7 @@ int Application::run() {
         settings.start_page = config.start_page;
         settings.auto_satellite_output = config.auto_satellite_output;
         settings.record_nmea = config.record_nmea;
+        settings.map_layers = model::MapLayers::from_hidden_text(config.map_hidden);
         settings.receiver = config.receiver;
         settings.baud = config.baud;
         settings.receiver_path = config.receiver.front() == '/' ? config.receiver : "";

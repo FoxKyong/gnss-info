@@ -1,6 +1,6 @@
 # Third-party software
 
-GNSS Info's own code is under the [MIT licence](LICENSE). The device program also contains, or uses at run time, the projects below under their own licences. Read each project's licence for its full terms.
+GNSS Info's own code is under the [GNU General Public License, version 3 or later](LICENSE). The device program also contains, or uses at run time, the projects below under their own licences. Read each project's licence for its full terms.
 
 ## Built into the device program
 
@@ -36,6 +36,7 @@ The package depends on these Debian packages and does not contain them:
 | GNU C Library | `libc6` | LGPL-2.1-or-later |
 | GCC runtime libraries | `libstdc++6`, `libgcc-s1` | GPL-3.0-or-later with the GCC Runtime Library Exception |
 | Noto Sans CJK fonts (the interface font) | `fonts-noto-cjk` | SIL Open Font License 1.1 |
+| DejaVu Sans font (names on the map) | `fonts-dejavu-core` | Bitstream Vera Fonts license, with public domain changes |
 | DejaVu Sans Mono font (NMEA page) | `fonts-dejavu-mono` | Bitstream Vera Fonts license, with public domain changes |
 
 ## Desktop build only

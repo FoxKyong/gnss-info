@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * Trip computer fed once per fix epoch: distance, moving time, speeds,
  * ascent/descent, start point. Stationary jitter is ignored: distance only

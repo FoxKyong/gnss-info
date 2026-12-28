@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
 #include "gnss/main_screen.h"
@@ -13,6 +13,7 @@
 #include "gnss/dashboard_page.h"
 #include "gnss/fix_page.h"
 #include "gnss/history_page.h"
+#include "gnss/map_page.h"
 #include "gnss/nmea_page.h"
 #include "gnss/settings_page.h"
 #include "gnss/signal_page.h"
@@ -51,6 +52,7 @@ MainScreen::MainScreen(app::AssetManager& assets, viewmodel::BaseViewModel& base
     factories_.push_back([] { return std::make_unique<TimePage>(); });
     factories_.push_back([] { return std::make_unique<TripPage>(); });
     factories_.push_back([] { return std::make_unique<TrackPage>(); });
+    factories_.push_back([] { return std::make_unique<MapPage>(); });
     if (compass.available()) {
         factories_.push_back([] { return std::make_unique<CompassPage>(); });
     }
@@ -148,7 +150,7 @@ void MainScreen::build() {
     lv_obj_align(help_global_, LV_ALIGN_BOTTOM_LEFT, 0, -13);
     // DejaVu Sans Mono: the interface font (Noto CJK) has no "č".
     help_footer_ = make_label(help_, ui_.fonts.mono, ui_.colors.text_dim,
-                              "GNSS Info  MIT  (c) 2026 Radim Vančo");
+                              "GNSS Info  GPL-3.0+  (c) 2026 Radim Vančo");
     lv_obj_align(help_footer_, LV_ALIGN_BOTTOM_LEFT, 0, 0);
     lv_obj_add_flag(help_, LV_OBJ_FLAG_HIDDEN);
 
@@ -391,6 +393,9 @@ bool MainScreen::handle_key(uint32_t key, bool long_pressed) {
             banner_hidden_ = true;
             refresh();
         }
+        else if (page_ && page_->on_escape(ui_)) {
+            refresh_key_bar();
+        }
         else if (page_index_ != 0) {
             show_page(0);
         }
@@ -403,6 +408,15 @@ bool MainScreen::handle_key(uint32_t key, bool long_pressed) {
 
     if (long_pressed) {
         return true;  // no long-press actions besides Esc
+    }
+
+    if (page_ && page_->wants_left_right() && !banner_keys_) {
+        const bool left = key == 'z' || key == 'Z' || key == LV_KEY_LEFT;
+        const bool right = key == 'c' || key == 'C' || key == LV_KEY_RIGHT;
+        if ((left || right) && page_->on_key(left ? LV_KEY_LEFT : LV_KEY_RIGHT, ui_)) {
+            refresh_key_bar();
+            return true;
+        }
     }
 
     const size_t count = factories_.size();

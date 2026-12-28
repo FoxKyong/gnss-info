@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * Time: GNSS UTC and local time (device time zone), date, day of year,
  * ISO and GPS week, time of week, Unix time, leap seconds, and how far the

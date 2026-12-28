@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // World Magnetic Model WMM2025 (NOAA/NCEI and British Geological Survey, public
 // domain), file WMM2025.COF of 11/13/2024: n, m, g, h (nT), dg/dt, dh/dt (nT/year).
 // Generated; included by geomagnetic.cpp only.

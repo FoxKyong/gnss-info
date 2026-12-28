@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Generate synthetic NMEA 0183 4.1 data shaped like the AT6668 receiver on the
 Cap LoRa-1262 (same sentence set and order, GSA per system, GSV signal ids).
 

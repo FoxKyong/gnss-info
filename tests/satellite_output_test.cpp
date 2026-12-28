@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // SatelliteOutputPolicy: when GNSS Info writes $PCAS03 to the receiver.
 
 #include "satellite_output.h"

@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
 #include "track_sketch.h"
@@ -26,7 +26,7 @@ SketchPoint TrackSketch::project(double latitude, double longitude) const {
     return p;
 }
 
-void TrackSketch::update(const GnssState& s, uint64_t now_ms) {
+void TrackSketch::update(const GnssState& s, uint64_t now_ms, bool recording) {
     if (!TrackPolicy::usable(s)) {
         return;
     }
@@ -43,20 +43,35 @@ void TrackSketch::update(const GnssState& s, uint64_t now_ms) {
         origin_lon_ = s.longitude;
         has_origin_ = true;
     }
-    const bool gap = last_usable_ms_ != 0 && now_ms - last_usable_ms_ > TrackPolicy::kGapMs;
-    last_usable_ms_ = now_ms;
     position_ = project(s.latitude, s.longitude);
+    position_.recorded = recording;
     ++version_;
 
+    joined_ = false;
+    const double error = horizontal_error_m(s);
+    if (error > kMaxErrorM) {  // false for NaN: unknown is good enough
+        return;
+    }
+    const bool gap = last_good_ms_ != 0 && now_ms - last_good_ms_ > TrackPolicy::kGapMs;
+    last_good_ms_ = now_ms;
     if (points_.empty() || gap) {
         SketchPoint start = position_;
         start.starts_segment = true;
         add(start);
+        start_error_m_ = error;
         return;
     }
     const bool moving = !std::isnan(s.speed_kmh) && s.speed_kmh >= TrackPolicy::kMovingKmh;
-    const auto& last = points_.back();
-    if (moving && std::hypot(position_.x - last.x, position_.y - last.y) >= spacing_m_) {
+    auto& last = points_.back();
+    if (last.starts_segment && !moving && error < start_error_m_) {
+        // The first fixes are the worst ones: they must not leave a line behind.
+        last.x = position_.x;
+        last.y = position_.y;
+        start_error_m_ = error;
+    }
+    const double distance = std::hypot(position_.x - last.x, position_.y - last.y);
+    joined_ = moving || distance <= spacing_m_;
+    if (moving && distance >= spacing_m_) {
         add(position_);
     }
 }

@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * Line source for NMEA data: a serial port on the device, or a recorded file
  * replayed in real time (one epoch per second) for the desktop simulator.

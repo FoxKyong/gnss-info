@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * Dashboard: six large tiles readable at a glance while walking or driving
  * (speed, course, altitude, satellites, HDOP, fix with age).

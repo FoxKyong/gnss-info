@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // CourseFilter: smoothing, hysteresis, gaps, wrap-around at north.
 
 #include "course_filter.h"

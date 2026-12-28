@@ -1,12 +1,13 @@
 #
 # SPDX-FileCopyrightText: 2026 M5Stack Technology CO LTD
+# SPDX-FileCopyrightText: 2026 Radim Vančo
 #
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 #
 
 cmake_minimum_required(VERSION 3.31)
 
-project(gnss-info VERSION 1.2.0 LANGUAGES C CXX)
+project(gnss-info VERSION 1.3.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -447,6 +448,12 @@ target_include_directories(${PROJECT_NAME}_model
         "${CMAKE_CURRENT_SOURCE_DIR}/src/model"
 )
 
+# Map tiles are compressed with gzip.
+target_link_libraries(${PROJECT_NAME}_model
+    PRIVATE
+        ZLIB::ZLIB
+)
+
 # ====================================================
 # View sources
 # ====================================================
@@ -664,6 +671,9 @@ if(USE_DESKTOP)
     add_executable(${PROJECT_NAME}_track_sketch_tests tests/track_sketch_test.cpp)
     target_link_libraries(${PROJECT_NAME}_track_sketch_tests PRIVATE ${PROJECT_NAME}_model)
     add_test(NAME track_sketch COMMAND ${PROJECT_NAME}_track_sketch_tests)
+    add_executable(${PROJECT_NAME}_map_tests tests/map_test.cpp)
+    target_link_libraries(${PROJECT_NAME}_map_tests PRIVATE ${PROJECT_NAME}_model ZLIB::ZLIB)
+    add_test(NAME map COMMAND ${PROJECT_NAME}_map_tests)
     add_executable(${PROJECT_NAME}_compass_tests tests/compass_test.cpp)
     target_link_libraries(${PROJECT_NAME}_compass_tests PRIVATE ${PROJECT_NAME}_model)
     add_test(NAME compass COMMAND ${PROJECT_NAME}_compass_tests)

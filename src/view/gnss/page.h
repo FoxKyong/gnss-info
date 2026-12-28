@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * One screen of GNSS Info. The main screen owns the status bar, key bar and
  * page switching; a page only fills the 320x132 content area.
@@ -34,6 +34,15 @@ public:
     // What the page shows and what its keys do, for the help overlay (fn+H).
     // Lines separated by '\n'.
     virtual const char* help() const { return nullptr; }
+
+    // True: left and right (also Z and C) go to on_key() instead of changing the page.
+    virtual bool wants_left_right() const { return false; }
+
+    // Esc. True: the page used it, e.g. to leave a mode; else it leads to the first page.
+    virtual bool on_escape(UiContext& ui) {
+        (void)ui;
+        return false;
+    }
 
     // Return true when the key was handled.
     virtual bool on_key(uint32_t key, UiContext& ui) {

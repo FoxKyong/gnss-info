@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Finding and reading the IIO sensors in a directory made like the kernel's.
 
 #include "motion_sensor.h"

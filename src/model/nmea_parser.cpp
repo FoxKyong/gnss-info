@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
 #include "nmea_parser.h"
@@ -836,6 +836,21 @@ const char* dop_rating(double dop) {
     if (dop <= 10.0) return "moderate";
     if (dop <= 20.0) return "fair";
     return "poor";
+}
+
+double horizontal_error_m(const GnssState& s) {
+    if (!s.has_fix()) {
+        return kNaN;
+    }
+    if (!std::isnan(s.sigma_lat_m) && !std::isnan(s.sigma_lon_m)) {
+        return std::hypot(s.sigma_lat_m, s.sigma_lon_m);
+    }
+    // Error of one measured distance; reflections from walls can make it much larger.
+    double range_error_m = 5.0;
+    if (s.quality == FixQuality::Dgps) range_error_m = 3.0;
+    if (s.quality == FixQuality::FloatRtk) range_error_m = 0.5;
+    if (s.quality == FixQuality::Rtk) range_error_m = 0.05;
+    return s.hdop * range_error_m;
 }
 
 }  // namespace model

@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * History graphs from the 1 Hz samples: satellites (view/tracked/used),
  * mean C/N0, or HDOP, over 2, 5 or 15 minutes, with a fix-state strip.

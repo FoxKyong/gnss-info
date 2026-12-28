@@ -1,7 +1,8 @@
 /*
  * SPDX-FileCopyrightText: 2026 M5Stack Technology CO LTD
+ * SPDX-FileCopyrightText: 2026 Radim Vančo
  *
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later AND MIT
  */
 
 #include "asset_manager.h"
@@ -43,6 +44,11 @@ constexpr const char* kNotoSansCjkBold[] = {
 constexpr const char* kDejaVuSansMono[] = {
     "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
     "/usr/share/fonts/TTF/DejaVuSansMono.ttf",
+};
+
+constexpr const char* kDejaVuSans[] = {
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    "/usr/share/fonts/TTF/DejaVuSans.ttf",
 };
 
 template <size_t N>
@@ -201,6 +207,18 @@ lv_font_t* AssetManager::load_standard_font(uint32_t size, StandardFontWeight we
 
 lv_font_t* AssetManager::load_mono_font(uint32_t size) {
     const char* path = first_existing(kDejaVuSansMono);
+    if (!path) {
+        return nullptr;
+    }
+    auto* font = load_font(path, size);
+    if (font) {
+        font->fallback = fallback_font(size);
+    }
+    return font;
+}
+
+lv_font_t* AssetManager::load_map_font(uint32_t size) {
+    const char* path = first_existing(kDejaVuSans);
     if (!path) {
         return nullptr;
     }

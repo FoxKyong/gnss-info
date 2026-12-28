@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * Shared colours, fonts and small helpers for the GNSS Info screens.
  * Layout (320x170): status bar 18 px, content 132 px, key bar 20 px.
@@ -12,6 +12,7 @@
 
 #include "gnss_format.h"
 #include "gnss_state.h"
+#include "map_layers.h"
 #include "lvgl.h"
 
 #include <array>
@@ -63,6 +64,8 @@ struct Fonts {
     const lv_font_t* big{nullptr};        // 20 px medium
     const lv_font_t* huge{nullptr};       // 30 px medium
     const lv_font_t* mono{nullptr};       // 10 px monospace
+    const lv_font_t* map_small{nullptr};  // 9 px, elevations on contours
+    const lv_font_t* map{nullptr};        // 11 px, names on the map in any European language
 };
 
 Fonts load_fonts(app::AssetManager& assets);
@@ -81,6 +84,10 @@ struct ViewSettings {
     bool source_fixed{false};     // set by the environment or a replay (not saved)
     bool compass_true_north{true};  // Compass page (not saved)
     int track_zoom{0};    // Track page: 0 = whole way (not saved)
+    model::MapLayers map_layers;  // Map page: what is shown
+    int map_zoom{15};     // Map page: zoom level (not saved)
+    bool map_moved{false};  // Map page: shows map_latitude/longitude instead of the position (not saved)
+    double map_latitude{0.0}, map_longitude{0.0};
     int settings_row{0};  // selected row on the Settings page (not saved)
 };
 
@@ -126,6 +133,8 @@ lv_obj_t* make_hline(lv_obj_t* parent, const UiContext& ui, int x, int y, int wi
 
 // 1234 m -> "1234 m", 12345 m -> "12.35 km" (NaN -> kUnknown).
 std::string format_distance(double metres);
+// "/home/pi/.config/x" -> "~/.config/x"
+std::string shorten_home(const std::string& path);
 void set_text_color(lv_obj_t* label, lv_color_t color);
 
 }  // namespace gnssui

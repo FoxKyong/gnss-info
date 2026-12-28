@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.0 (2026-12-28)
+
+- New Map page: an offline vector map around you from PMTiles files in `~/maps` ([ivaldimaps](https://github.com/FoxKyong/ivaldimaps) makes them), with streets, buildings, places with symbols, and contours and marked trails when the map has them; your way, position and course, fourteen zoom levels, a light and a dark look. Enter opens a list of layers to switch off or on, `F`, `X`, `Z` and `C` move the map and Esc returns to you.
+- The Map page shows the estimated accuracy as a number and as a ring around you.
+- The part of your way that is recorded as a GPX track is red on the Track and Map pages.
+- The line of your way no longer starts with a jump: while you stand, its start moves to better fixes, fixes worse than about 15 m add nothing, and drift while standing is not drawn. GPX tracks are recorded as before.
+- The licence is now GPL-3.0-or-later. Versions up to 1.2.0 stay under MIT. The package carries the notices of all bundled components.
+
 ## 1.2.0 (2026-12-26)
 
 - New Track page: a sketch of your way since the start or the last Trip reset, north up, with the start, your position and course, a scale bar and seven zoom steps. Drawn also without recording; no map behind it.

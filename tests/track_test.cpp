@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // GPX track recording: TrackPolicy, gpx_track_point, GpxFile and NmeaLogFile.
 
 #include "track.h"

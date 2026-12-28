@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * Bridges the NMEA line source (worker thread) and the parser to the UI thread.
  * Views observe revision_subject() and read state() when it changes.

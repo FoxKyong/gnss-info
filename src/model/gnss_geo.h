@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * Geodesy and time helpers on WGS84: UTM/MGRS grid references (Krüger
  * series, mm accuracy), geodesic distance and bearing (Vincenty), GPS

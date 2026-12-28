@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * Polar sky plot drawn on an RGB565 canvas.
  *  filled dot   = used in fix

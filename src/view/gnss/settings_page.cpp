@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
 #include "gnss/settings_page.h"
@@ -31,15 +31,6 @@ constexpr const char* kLabels[SettingsPage::kRows] = {
     "Receiver", "Baud rate", "Satellite output", "Track files"};
 constexpr const char* kStartPages[] = {"Overview", "Dashboard", "Last used"};
 constexpr const char* kSpeedUnits[] = {"km/h", "m/s", "kn", "mph"};
-
-// "/home/pi/.config/x" -> "~/.config/x"
-std::string shorten_home(const std::string& path) {
-    const char* home = std::getenv("HOME");
-    if (home && *home && path.rfind(home, 0) == 0) {
-        return "~" + path.substr(std::string(home).size());
-    }
-    return path;
-}
 
 std::string receiver_text(const ViewSettings& s) {
     if (s.receiver == "cap") return "Cap";

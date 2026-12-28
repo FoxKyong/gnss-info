@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Print the Linux key codes the CardputerZero keyboard sends, to map new keys
 in src/platform/linux_input.cpp (map_evdev_key). Read-only: it takes the
 keyboard for itself while running (EVIOCGRAB), so APPLaunch and other apps do

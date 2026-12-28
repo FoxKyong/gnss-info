@@ -124,7 +124,7 @@ bool write_png(const std::filesystem::path& path,
             rgba[0] = bgra[2];
             rgba[1] = bgra[1];
             rgba[2] = bgra[0];
-            rgba[3] = bgra[3];
+            rgba[3] = 255;  // a screen is opaque; canvases without alpha (the map) leave 0 here
         }
         png_write_row(png, row.data());
     }

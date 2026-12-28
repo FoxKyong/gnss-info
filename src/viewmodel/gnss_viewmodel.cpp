@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
 #include "gnss_viewmodel.h"
@@ -233,7 +233,7 @@ void GnssViewModel::poll() {
     if (parser_.state().stats.fixes != trip_fixes_seen_) {
         trip_fixes_seen_ = parser_.state().stats.fixes;
         trip_.update(parser_.state(), now);
-        sketch_.update(parser_.state(), now);
+        sketch_.update(parser_.state(), now, gpx_.is_open());
         course_.update(parser_.state(), now);
         record_track(now);
     }

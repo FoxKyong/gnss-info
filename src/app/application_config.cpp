@@ -1,7 +1,8 @@
 /*
  * SPDX-FileCopyrightText: 2026 M5Stack Technology CO LTD
+ * SPDX-FileCopyrightText: 2026 Radim Vančo
  *
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later AND MIT
  */
 
 #include "application_config.h"
@@ -117,6 +118,7 @@ std::vector<Entry> entries_of(const ApplicationConfig& c) {
         {"gnss", "last_baud", c.last_baud == 0 ? "" : std::to_string(c.last_baud)},
         {"gnss", "auto_satellite_output", c.auto_satellite_output ? "yes" : "no"},
         {"gnss", "record_nmea", c.record_nmea ? "yes" : "no"},
+        {"map", "hidden", c.map_hidden},
     };
 }
 
@@ -189,6 +191,9 @@ bool load_application_config(const std::string& path,
         }
         else if (section == "gnss" && key == "record_nmea") {
             ok = parse_bool(value, config.record_nmea);
+        }
+        else if (section == "map" && key == "hidden") {
+            config.map_hidden = lowercase(trim(value));
         }
         if (!ok) {
             // Keep reading: one bad value should not discard the rest.

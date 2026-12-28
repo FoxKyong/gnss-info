@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * Receiver state assembled from NMEA 0183 (4.1) sentences. Pure C++, no LVGL.
  */
@@ -67,6 +67,11 @@ enum class FixQuality : uint8_t {  // GGA field 6
 };
 
 const char* fix_quality_name(FixQuality quality);
+
+struct GnssState;
+// About how far the position may be off, in metres (two thirds of the time it is
+// closer): from GST, otherwise a rough guess from HDOP. NaN when neither is known.
+double horizontal_error_m(const GnssState& state);
 
 // NMEA 4.11 signal id per system, e.g. (Galileo, 7) -> "E1 B/C". nullptr if unknown.
 // Signal id 0 means "all signals" (pre-4.10 receivers): returns "any".

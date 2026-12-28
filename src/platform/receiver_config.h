@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * Turns the receiver chosen by the user (config "receiver" and "baud") into
  * the port, the baud rate and the board switches it needs.

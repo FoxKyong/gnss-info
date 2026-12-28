@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * Trip computer since start (or the last reset): distance, speeds, moving
  * and elapsed time, ascent/descent, altitude range, way back to the start.

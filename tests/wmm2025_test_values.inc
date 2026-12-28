@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Official test values of the WMM2025 (WMM2025_TestValues.txt, NOAA/NCEI, public domain):
 // decimal year, altitude (km), latitude, longitude, declination, inclination (deg), F (nT).
 {2025.000000, 28, 89, -121, -99.77, 88.47, 56214.419888},

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Serial source against a fake receiver on a pseudo terminal: port lookup,
 // automatic baud rate, connector switches, unplugging.
 

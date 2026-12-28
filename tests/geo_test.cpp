@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * Geodesy and GPS time checks. UTM/MGRS references from PROJ 9 (pyproj) and
  * the mgrs package; geodesics from GeographicLib.

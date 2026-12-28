@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Fake CASIC (AT6668-like) receiver on a pseudo terminal, for testing GNSS Info
 against a receiver whose output was reduced by another app.
 

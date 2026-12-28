@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * Signal: SNR bar chart per satellite (C/N0, dB-Hz), coloured by constellation.
  * Key 6 cycles the filter (all, used, one system), key 7 the sort order.

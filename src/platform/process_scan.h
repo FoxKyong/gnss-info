@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * Find a running process by its command name (/proc/<pid>/comm), without
  * starting pgrep. Other users' processes are visible as long as /proc is

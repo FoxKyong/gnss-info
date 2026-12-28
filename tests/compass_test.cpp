@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Magnetic model against NOAA's test values, tilt-corrected heading, magnetometer calibration.
 
 #include "compass.h"

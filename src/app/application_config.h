@@ -1,7 +1,8 @@
 /*
  * SPDX-FileCopyrightText: 2026 M5Stack Technology CO LTD
+ * SPDX-FileCopyrightText: 2026 Radim Vančo
  *
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later AND MIT
  */
 
 #pragma once
@@ -31,6 +32,8 @@ struct ApplicationConfig {
     bool auto_satellite_output = true;
     // [gnss] record_nmea: save the received sentences next to each GPX track.
     bool record_nmea = false;
+    // [map] hidden: layers switched off on the Map page, e.g. "contours,shops".
+    std::string map_hidden;
 };
 
 inline constexpr const char* kStartPageNames[] = {"overview", "dashboard", "last"};

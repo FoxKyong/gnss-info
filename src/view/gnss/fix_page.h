@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * Fix quality: fix type, quality and mode, time to first fix, fix age,
  * DOP with a rating, altitude references and accuracy estimate (GST).

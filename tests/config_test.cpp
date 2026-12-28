@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Config load/save: layering, unknown keys kept, bad values reported.
 
 #include "application_config.h"
@@ -76,6 +76,7 @@ void test_save_round_trip() {
     c.sky_prn = true;
     c.auto_satellite_output = false;
     c.record_nmea = true;
+    c.map_hidden = "contours,shops";
     c.receiver = "usb";
     c.baud = 38400;
     c.last_baud = 115200;
@@ -97,6 +98,7 @@ void test_save_round_trip() {
     CHECK(!back.dark_mode && back.start_page == 2 && back.last_page == "history");
     CHECK(back.speed_unit == 3 && back.coordinates == 2 && back.sky_prn && !back.auto_satellite_output);
     CHECK(back.record_nmea);
+    CHECK(back.map_hidden == "contours,shops");
     CHECK(back.receiver == "usb" && back.baud == 38400 && back.last_baud == 115200);
 
     // Saving again changes nothing.

@@ -1,7 +1,8 @@
 #
 # SPDX-FileCopyrightText: 2026 M5Stack Technology CO LTD
+# SPDX-FileCopyrightText: 2026 Radim Vančo
 #
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 # Packaging and install layout for CardputerZero Debian builds.
 
 include(GNUInstallDirs)
@@ -12,7 +13,7 @@ set(APP_DEBIAN_ARCHITECTURE "arm64" CACHE STRING "Debian package architecture")
 # Deliberately a placeholder: the store rejects packages whose Maintainer is
 # still a template/M5Stack identity, so set your own name and email here.
 set(APP_MAINTAINER "Radim Vančo <radim.vanco@jifox.cz>" CACHE STRING "Debian package maintainer")
-set(APP_PACKAGE_DESCRIPTION "GNSS receiver status: position, satellites, signal, compass, NMEA and GPX tracks" CACHE STRING "Debian package summary")
+set(APP_PACKAGE_DESCRIPTION "GNSS receiver status: position, satellites, signal, offline map, compass, NMEA and GPX tracks" CACHE STRING "Debian package summary")
 set(APP_INSTALL_SYSTEMD_SERVICE OFF CACHE BOOL "Install a systemd service file for embedded deployments")
 
 set(APP_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated/package")
@@ -38,7 +39,7 @@ install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/config/gnss-info.conf"
     DESTINATION "/etc"
 )
 
-# Fonts come from Debian packages (fonts-noto-cjk, fonts-dejavu-mono); the
+# Fonts come from Debian packages (fonts-noto-cjk, fonts-dejavu-core, fonts-dejavu-mono); the
 # CardputerZero frame images are only used by the desktop simulator. The
 # device package needs just the launcher icons.
 # APPLaunch up to at least 0.6.111 crashes at every start (heap corruption)
@@ -74,9 +75,10 @@ endif()
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/README.md"
     DESTINATION "${CMAKE_INSTALL_DOCDIR}"
 )
-install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE"
+install(FILES
+    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/templates/copyright"
+    "${CMAKE_CURRENT_SOURCE_DIR}/THIRD_PARTY_NOTICES.md"
     DESTINATION "${CMAKE_INSTALL_DOCDIR}"
-    RENAME "copyright"
 )
 
 set(CPACK_GENERATOR "DEB")
@@ -99,7 +101,7 @@ set(CPACK_DEBIAN_PACKAGE_ARCHITECTURE "${APP_DEBIAN_ARCHITECTURE}")
 set(CPACK_DEBIAN_PACKAGE_MAINTAINER "${APP_MAINTAINER}")
 set(CPACK_DEBIAN_PACKAGE_SECTION "utils")
 set(CPACK_DEBIAN_PACKAGE_PRIORITY "optional")
-set(APP_DEBIAN_DEPENDS "libc6, libstdc++6, libgcc-s1, libfreetype6, libpng16-16, libjpeg62-turbo, zlib1g, fonts-noto-cjk, fonts-dejavu-mono")
+set(APP_DEBIAN_DEPENDS "libc6, libstdc++6, libgcc-s1, libfreetype6, libpng16-16, libjpeg62-turbo, zlib1g, fonts-noto-cjk, fonts-dejavu-core, fonts-dejavu-mono")
 if(FMT_INCLUDE_DIR AND FMT_LIBRARY)
     string(APPEND APP_DEBIAN_DEPENDS ", libfmt10")
 endif()

@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * Compass heading for the Compass page: reads the sensors while the page is
  * open, applies the calibration, turns magnetic into true north with the

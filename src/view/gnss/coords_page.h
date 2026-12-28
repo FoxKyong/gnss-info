@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * Coordinates: the current position in every format at once (decimal, DMS,
  * DDM, UTM, MGRS, Maidenhead, Plus Code, Geohash).

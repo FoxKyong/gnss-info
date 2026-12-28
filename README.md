@@ -1,6 +1,6 @@
 # GNSS Info
 
-Status of the GNSS receiver on the M5Stack CardputerZero, in the Cap LoRa-1262, on the Grove port or on USB: position, satellites, signal strength, fix quality, time, trip, a sketch of your way, a compass and raw NMEA, on fourteen pages (thirteen without a magnetometer). Records GPX tracks.
+Status of the GNSS receiver on the M5Stack CardputerZero, in the Cap LoRa-1262, on the Grove port or on USB: position, satellites, signal strength, fix quality, time, trip, a sketch of your way, an offline map, a compass and raw NMEA, on fifteen pages (fourteen without a magnetometer). Records GPX tracks.
 
 **Shows what the receiver reports. Writes to it only to turn its satellite sentences back on, and never saves anything in it.**
 
@@ -11,7 +11,7 @@ Status of the GNSS receiver on the M5Stack CardputerZero, in the Cap LoRa-1262, 
   <img src="docs/images/signal.png" width="320" alt="C/N0 bars for every satellite, coloured by system, with the mean of used satellites">
 </p>
 
-Screenshots from the desktop build, which replays a synthetic recording (`testdata/sample.nmea`).
+Screenshots from the desktop build, which replays a synthetic recording (`testdata/sample.nmea`). Map data in the pictures: © OpenStreetMap contributors, Protomaps, © Mapterhorn.
 
 ## Why
 
@@ -42,7 +42,8 @@ Keys `4` and `5` switch pages; `6` and `7` do what the key bar above them says.
 | **Coords** | the position as DEG, DMS, DDM, UTM, MGRS, Maidenhead locator, Plus Code and geohash | | |
 | **Time** | UTC and local time, day of year, ISO week, GPS week and time of week, Unix time, GPS−UTC, offset of the system clock | | |
 | **Trip** | distance, moving and elapsed time, average and maximum speed, ascent and descent, altitude range, distance and bearing to start, GPX track state | reset (press twice) | record a GPX track, or stop |
-| **Track** | sketch of your way since the start or the last Trip reset, north up, with a scale bar; distance, way back to the start, speed | zoom (whole way, 100 m to 5 km around you) | record a GPX track |
+| **Track** | sketch of your way since the start or the last Trip reset (the recorded part in red), north up, with a scale bar; distance, way back to the start, speed | zoom (whole way, 100 m to 5 km around you) | record a GPX track |
+| **Map** | offline vector map around you with your way since the start or the last Trip reset, position and course, scale bar; see [Map](#map) | zoom in | zoom out |
 | **Compass** | heading of the top edge of the device, true or magnetic, with a turning rose, declination, field strength and tilt; the GNSS course as a green dot. Only on a CardputerZero with the BMM150 magnetometer | true or magnetic north | calibrate |
 | **History** | the last 15 minutes as a graph: satellites, C/N0 or HDOP, with a fix strip | value | 2, 5 or 15 min |
 | **NMEA** | raw sentences, coloured by talker, with counters and errors | pause | all, wrapped, without satellite sentences, statistics |
@@ -55,6 +56,7 @@ Keys `4` and `5` switch pages; `6` and `7` do what the key bar above them says.
   <img src="docs/images/time.png" width="320" alt="Time page">
   <img src="docs/images/trip.png" width="320" alt="Trip page recording a GPX track">
   <img src="docs/images/track.png" width="320" alt="Track page: a sketch of the way with a scale bar">
+  <img src="docs/images/map.png" width="320" alt="Map page: contours, marked trails, summit names and the position">
   <img src="docs/images/compass.png" width="320" alt="Compass page: heading, declination and field strength">
   <img src="docs/images/history.png" width="320" alt="History graph of satellites over two minutes">
   <img src="docs/images/nmea.png" width="320" alt="Raw NMEA sentences">
@@ -68,7 +70,35 @@ The status bar shows the fix, satellites used/visible, the battery and the time 
 <p>
   <img src="docs/images/dashboard-light.png" width="320" alt="Dashboard in the light theme">
   <img src="docs/images/sky-light.png" width="320" alt="Sky page in the light theme">
+  <img src="docs/images/map-light.png" width="320" alt="Map page in the light theme">
 </p>
+
+### Map
+
+The app comes without maps. [ivaldimaps](https://github.com/FoxKyong/ivaldimaps) makes them on your computer for a region, a country or a rectangle, for example:
+
+```sh
+ivaldi regions czech                                   # names of regions
+ivaldi build --region liberecky -o liberecky.pmtiles   # with contour lines and marked trails
+ssh pi@DEVICE mkdir -p maps
+scp liberecky.pmtiles pi@DEVICE:maps/
+```
+
+A region takes about 50 to 100 MB, all of Czechia 1.3 GB. Copy the map files (`*.pmtiles`) to `~/maps` on the device and open the Map page again; with several files it takes the smallest one that covers the place shown. No network is needed or used.
+
+Maps from elsewhere work, too, when they have the right format: one [PMTiles](https://docs.protomaps.com/pmtiles/) v3 file with vector tiles in the layers of the [Protomaps basemap](https://docs.protomaps.com/basemaps/layers). The more detailed the file, the more there is to see: tiles up to zoom 15 hold the most, those up to zoom 14 lack many street names, bus stops and smaller places. Two more layers are drawn when the file has them: `contours` (`ele`, and `idx` = 1 for the main ones) and `hiking` (marked trails, `color`; `n` and `i` when several marks share a way). Maps made of pictures (PNG, JPG, WebP) are refused.
+
+What is shown depends on the zoom, from towns and main roads to street names, bus stops, restaurants and guideposts. Enter opens a list of layers to switch off or on: contour lines, marked trails, street names, buildings and four groups of places. The choice is kept.
+
+<p>
+  <img src="docs/images/map-layers.png" width="320" alt="List of map layers to switch on and off">
+</p>
+
+The violet line is your way since the start or the last Trip reset, also without recording; the part recorded as a GPX track is red with a white edge. The number in the upper left corner and the blue ring around you (when it is larger than the marker) are the estimated accuracy: from GST if the receiver sends it, otherwise a rough guess of 5 m times HDOP (3 m with DGPS). About two of three positions are inside it in the open; next to walls and indoors the error can be larger. Fixes worse than about 15 m add nothing to the line.
+
+The map follows your position, north is up. `F` and `X` (up, down) start moving it, then `Z` and `C` move it left and right, too; a cross marks the middle and the upper left corner says how far and in which direction it is from you. Esc returns to your position. While the map only follows, `Z` and `C` change pages as everywhere else.
+
+The credits of the map data are shown for a few seconds after opening the page and in its help (`fn` + `H`).
 
 ### Compass
 
@@ -103,7 +133,7 @@ GNSS Info then appears in APPLaunch. It runs as the normal user (`pi`), who need
 | `4`, `Z`, fn + `Z` (left) | previous page |
 | `5`, `C`, fn + `C` (right) | next page |
 | `6`, `7` | page actions, see the key bar |
-| `F`, `X`, fn + `F`/`X` (up, down), Enter | move and change on the Settings page |
+| `F`, `X`, fn + `F`/`X` (up, down), Enter | move and change on the Settings page; move the map and choose its layers, see [Map](#map) |
 | `8` | dark or light theme |
 | fn + `H` | help for the page: what it shows and what its keys do; any key closes it |
 | Esc | back to Overview; on Overview it shows how to exit |
@@ -183,6 +213,10 @@ receiver=cap
 baud=auto
 auto_satellite_output=yes
 record_nmea=no
+
+[map]
+# layers switched off on the Map page, e.g. contours,shops
+hidden=
 ```
 
 Comments go on their own lines.
@@ -199,7 +233,7 @@ journalctl --user -u APPLaunch.service | grep gnss-info
 
 ## Limitations
 
-- No map: the Track page draws only your own way. Trip and that sketch last only while the app runs; saved GPX files cannot be viewed or deleted in the app. The sketch keeps up to 2,000 points: after 6 km or more it gets coarser, but keeps its start.
+- The Track page draws only your own way, the Map page needs a map file. Trip and that sketch last only while the app runs; saved GPX files cannot be viewed or deleted in the app. The sketch keeps up to 2,000 points: after 6 km or more it gets coarser, but keeps its start.
 - Only NMEA. Binary protocols (UBX, CASIC binary) are not read.
 - The satellite output request is for CASIC receivers. Others ignore it, and GNSS Info stops after two attempts.
 - Altitude and distance are metric only.
@@ -226,6 +260,7 @@ It replays `testdata/sample.nmea`. Environment variables choose another source:
 | `GNSS_INFO_REPLAY=file.nmea` | replay a recording, one epoch per second; empty (`GNSS_INFO_REPLAY=`) uses the receiver from the settings, as on the device |
 | `GNSS_INFO_DEVICE=/dev/ttyUSB0` | read a serial port |
 | `GNSS_INFO_BAUD=9600` | baud rate for the port, or `auto` |
+| `GNSS_INFO_MAPS=directory` | map files for the Map page instead of `~/maps` |
 | `GNSS_INFO_POWER_PATH=file` | file that stands in for the Cap's 5 V switch (`0` or `1`); empty turns power control off |
 
 The tests run with `ctest --test-dir build/linux-x86-64 -C Debug`.
@@ -254,4 +289,8 @@ The package lands in `dist/`. The first configure downloads the CardputerZero sy
 
 ## License
 
-[MIT](LICENSE), © Radim Vančo (FoxKyong). Third-party components are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[GPL-3.0-or-later](LICENSE), © Radim Vančo (FoxKyong). Whoever passes GNSS Info on, changed or not, passes on its source under the same terms. Versions up to 1.2.0 were published under the MIT licence and stay under it.
+
+The application skeleton comes from the [CardputerZero Template](https://github.com/CardputerZero/Template) by M5Stack under the [MIT licence](LICENSES/CardputerZero-Template-MIT.txt); the header of each file says what applies to it. Other third-party components are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+Contributions are welcome under the same licence: by sending one, you license it under GPL-3.0-or-later.

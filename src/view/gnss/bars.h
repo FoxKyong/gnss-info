@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * Top status bar (page, fix badge, satellites, battery, clock) and the bottom
  * key bar that labels the physical keys 4..8.

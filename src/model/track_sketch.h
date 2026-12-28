@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * The way walked since the start (or the last trip reset), kept in memory for
  * the Track page: points in metres east/north of the first fix. Memory is
@@ -21,21 +21,29 @@ struct SketchPoint {
     float x{0.0f};  // metres east of the origin
     float y{0.0f};  // metres north of the origin
     bool starts_segment{false};  // not connected to the point before (gap in the fix)
+    bool recorded{false};        // a GPX track was being recorded
 };
 
 class TrackSketch {
 public:
     static constexpr size_t kMaxPoints = 2000;
     static constexpr double kMinSpacingM = 3.0;
+    static constexpr double kMaxErrorM = 15.0;  // no points from worse fixes: they would draw jumps
 
     // Call once per fix epoch (when stats.fixes grows). Uses the same epochs
-    // as Trip and the GPX track; standing still adds nothing.
-    void update(const GnssState& state, uint64_t now_ms);
+    // as Trip and the GPX track; standing still adds nothing, but moves the
+    // start to a better fix until the first step.
+    void update(const GnssState& state, uint64_t now_ms, bool recording = false);
     void reset() { *this = TrackSketch{version_ + 1}; }
 
     const std::vector<SketchPoint>& points() const { return points_; }
     bool has_position() const { return has_origin_; }
     SketchPoint position() const { return position_; }  // last usable fix
+    // Draw a line from the last point to the position? Not while the position only drifts.
+    bool joined() const { return joined_; }
+    // Back to degrees, for drawing over a map.
+    double latitude(const SketchPoint& p) const { return origin_lat_ + p.y / metres_per_deg_lat_; }
+    double longitude(const SketchPoint& p) const { return origin_lon_ + p.x / metres_per_deg_lon_; }
     double spacing_m() const { return spacing_m_; }
     uint32_t version() const { return version_; }  // changes with every change of the above
 
@@ -53,7 +61,9 @@ private:
     double origin_lat_{0.0}, origin_lon_{0.0};
     double metres_per_deg_lat_{0.0}, metres_per_deg_lon_{0.0};
     double spacing_m_{kMinSpacingM};
-    uint64_t last_usable_ms_{0};
+    uint64_t last_good_ms_{0};
+    double start_error_m_{0.0};
+    bool joined_{false};
     uint32_t version_{0};
 };
 

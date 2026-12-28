@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * Accelerometer (BMI270) and magnetometer (BMM150) of the CardputerZero,
  * read through the kernel's IIO files. Not every CardputerZero has the

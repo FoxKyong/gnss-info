@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * Compass heading from an accelerometer and a magnetometer, and the
  * calibration of the magnetometer. Pure maths, no I/O.

@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * NMEA monitor: live sentence stream coloured by talker (all, or without the
  * satellite sentences), or a per-sentence table with counts, rates and age.

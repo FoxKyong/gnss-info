@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * Settings: key 6 selects the next row, key 7 changes its value. Every
  * change is saved at once to the user's config file.

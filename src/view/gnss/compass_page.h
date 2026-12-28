@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * Compass from the CardputerZero's magnetometer: a rose that turns with the
  * device, the heading of its top edge, true or magnetic, and the calibration.
